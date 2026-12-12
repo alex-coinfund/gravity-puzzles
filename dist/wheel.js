@@ -33,18 +33,19 @@ function choose(key){
  wheel.setAttribute('aria-label',fields[key].label)
  wheel.setAttribute('aria-valuemin',0)
  wheel.setAttribute('aria-valuemax',fields[key].max)
+ hint()
  dirty=true
 }
 function resetWheel(){
  scrub=null;settling=false;Object.assign(goal,params)
- choose('delay');hint()
+ choose('delay')
 }
 function hint(){
- $('gesture').textContent='Slide sideways · Drag upward for finer control'
+ $('gesture').textContent=active==='delay'&&goal.delay===0?'Slide right to add time · Drag up for precision':'Slide sideways · Drag upward for finer control'
 }
 function readout(){
  for(const b of choices){
-  const k=b.dataset.field,v=params[k].toFixed(3)
+  const k=b.dataset.field,v=k==='delay'&&params[k]>0&&params[k]<.0005?'<0.001':params[k].toFixed(3)
   b.firstElementChild.textContent=(k==='heading'&&v==='360.000'?'0.000':v)+fields[k].unit
  }
  wheel.setAttribute('aria-valuenow',params[active].toFixed(3))
@@ -53,7 +54,7 @@ function exact(){
  const f=fields[active],key=active
  modal(f.label+' · '+f.unit,'<p>Enter a value between 0 and '+Number(f.max.toFixed(5))+'.</p><input id="exact" inputmode="decimal" aria-label="'+f.label+'"><button id="discard">Cancel</button>','Apply',()=>{
   const text=$('exact').value.trim().replace(',','.')
-  if(text&&Number.isFinite(+text))target(key,+text)
+  if(text&&Number.isFinite(+text)){target(key,+text);hint()}
  })
  const input=$('exact')
  input.value=Number(goal[key].toFixed(6));input.focus();input.select()
@@ -86,27 +87,50 @@ function sensitivity(){
  }
  return clamp(.002*1.25/Math.max(.0001,travel),.0001,1)
 }
+// A fixed curve per drag makes backtracking independent of event rate.
+// Keep short corrections precise, then ramp up over a longer sweep.
+function waitDistance(pixels,rate){
+ const d=Math.abs(pixels),ramp=clamp(d-30,0,80)
+ const extra=ramp*ramp/160+Math.max(0,d-110)
+ return Math.sign(pixels)*(rate*d+(fields.delay.scale-rate)*extra)
+}
 wheel.onpointerdown=e=>{
  if(scrub)return
  wheel.setPointerCapture(e.pointerId)
- scrub={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,gain:sensitivity(),sample:e.timeStamp}
+ const gain=sensitivity()
+ scrub={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,gain,sample:e.timeStamp,
+        startX:e.clientX,waitRate:clamp(fields.delay.scale*gain,.001,.004)}
 }
 wheel.onpointermove=e=>{
  const g=scrub
  if(!g||e.pointerId!==g.id)return
  const dx=e.clientX-g.x,ms=Math.max(8,e.timeStamp-g.time)
- const height=clamp((g.y-e.clientY)/Math.min(190,H*.32),0,1)
+ const height=clamp((g.y-e.clientY-10)/Math.min(190,H*.32),0,1)
  const fine=10**(-3*height)
- if(e.timeStamp-g.sample>30){
-  const next=sensitivity()
-  g.gain=Math.min(next,g.gain*1.35)
-  g.sample=e.timeStamp
+ if(active==='delay'){
+  const from=waitDistance(g.x-g.startX,g.waitRate)
+  const to=waitDistance(e.clientX-g.startX,g.waitRate)
+  const last=goal.delay
+  target('delay',last+(to-from)*fine)
+  // Discard overscroll. Reversing by one pixel must move off the stop.
+  if(goal.delay===0||goal.delay===fields.delay.max)g.startX=e.clientX
+  if(last===goal.delay){
+   g.x=e.clientX;g.time=e.timeStamp
+   $('gesture').textContent=last===0?'Slide right to add time':'Slide left to reduce time'
+   return
+  }
+ }else{
+  if(e.timeStamp-g.sample>30){
+   const next=sensitivity()
+   g.gain=Math.min(next,g.gain*1.35)
+   g.sample=e.timeStamp
+  }
+  // A deliberate sweep can cross a highly sensitive region. Small
+  // movements retain the measured precision, even at high refresh rates.
+  const sweep=clamp((Math.abs(dx)/ms-.2)/.52,0,1)**2*(1-height)**3
+  const gain=fine*(g.gain+(1-g.gain)*sweep)
+  target(active,goal[active]+dx*fields[active].scale*gain)
  }
- // A deliberate sweep can cross a highly sensitive region. Small
- // movements retain the measured precision, even at high refresh rates.
- const sweep=clamp((Math.abs(dx)/ms-.2)/.52,0,1)**2*(1-height)**3
- const gain=fine*(g.gain+(1-g.gain)*sweep)
- target(active,goal[active]+dx*fields[active].scale*gain)
  tickOffset=(tickOffset+dx)%45
  $('ticks').style.backgroundPosition='calc(50% + '+tickOffset+'px) center'
  $('gesture').textContent=height>.02?'Fine control · 1/'+Math.round(1/fine)+' speed':'Drag upward for finer control'
