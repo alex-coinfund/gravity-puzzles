@@ -47,3 +47,11 @@ header,main{width:calc(100% - 20px)}header{top:max(9px,env(safe-area-inset-top))
 h1{font-size:27px}.route{margin-top:3px}.hud,.status{margin-bottom:5px}}
 @media(orientation:landscape) and (max-height:570px){main{left:auto;right:10px;transform:none;width:306px}header{left:12px;transform:none;width:300px}main:has(#planner:not([hidden])) .hud{position:absolute;right:0;bottom:100%}}
 header:before{content:'';position:fixed;inset:-70px -12px -18px;z-index:-1;background:linear-gradient(#050c18aa,transparent);pointer-events:none}
+@media(display-mode:standalone){
+ header{top:calc(env(safe-area-inset-top,0px) + 10px)}
+ main{bottom:max(10px,env(safe-area-inset-bottom,0px))}
+}
+@media(orientation:landscape) and (max-height:570px){
+ header{left:max(12px,env(safe-area-inset-left))}
+ main{right:max(10px,env(safe-area-inset-right))}
+}
