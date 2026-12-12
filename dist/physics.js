@@ -16,9 +16,9 @@ function start(){
  return {x:84,y:0,vx:0,vy:Math.sqrt(1000)+Math.sqrt(4600/16),t:0,fuel:100,assist:false,inside:false,end:''}
 }
 // Fixed-step drift / kick / drift, shared by live flight and previews.
-function advance(p){
- p.t+=dt/2
- p.x+=p.vx*dt/2;p.y+=p.vy*dt/2
+function advance(p,step=dt){
+ p.t+=step/2
+ p.x+=p.vx*step/2;p.y+=p.vy*step/2
  let ax=0,ay=0
  for(let i=0;i<4;i++){
   const b=bodies[i],a=b.a+b.w*p.t,x=b.r*Math.cos(a)-p.x,y=b.r*Math.sin(a)-p.y,d=Math.sqrt(x*x+y*y)
@@ -33,12 +33,22 @@ function advance(p){
   }
   if(i===3&&p.assist&&d<arrival)p.end='win'
   const f=b.mu/(d*d*d)
-  if(i===2&&p.inside)p.work+=f*(x*p.vx+y*p.vy)*dt
+  if(i===2&&p.inside)p.work+=f*(x*p.vx+y*p.vy)*step
   ax+=x*f;ay+=y*f
  }
- p.vx+=ax*dt;p.vy+=ay*dt
- p.x+=p.vx*dt/2;p.y+=p.vy*dt/2;p.t+=dt/2
+ p.vx+=ax*step;p.vy+=ay*step
+ p.x+=p.vx*step/2;p.y+=p.vy*step/2;p.t+=step/2
  if(p.x*p.x+p.y*p.y>620**2)p.end='lost'
+}
+// A fractional coast step lands between ticks without quantizing the burn.
+function coastToBurn(p,seconds,track){
+ const count=Math.floor(seconds/dt)
+ for(let i=0;i<count&&!p.end;i++){
+  if(track&&i%4===0)track.push({...p})
+  advance(p)
+ }
+ const rest=seconds-count*dt
+ if(!p.end&&rest>1e-10)advance(p,rest)
 }
 const rotation=114*Math.PI/180
 function impulse(p,heading,fuel){
