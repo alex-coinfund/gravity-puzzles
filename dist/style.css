@@ -1,0 +1,49 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--a:#a5f2e3;--line:#bdd4f82b;--panel:#0b1524e8}
+body{margin:0;background:#060c17;color:#f5f5f0;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,main{position:fixed;left:50%;transform:translateX(-50%);width:min(100% - 32px,480px);pointer-events:none}
+header{top:max(env(safe-area-inset-top),22px);text-shadow:0 1px 5px #030816}
+main{bottom:max(env(safe-area-inset-bottom),16px)}
+button,input,dialog,.zoom,#dock{pointer-events:auto}
+button{color:inherit;font:inherit;font-weight:500;cursor:pointer;background:none;border:0;min-height:44px;border-radius:28px;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
+button:hover{background:#96c4ed21}button:active{transform:scale(.96)}button:disabled{opacity:.42}
+.row,.hud,.route,.zoom,#rates{display:flex;align-items:center;gap:10px}
+.row{justify-content:space-between}
+.row>div:first-child{margin-right:auto}
+.eyebrow{font-size:10px;letter-spacing:3px;color:#edc598;font-weight:600}
+h1,h2{font:normal 34px Georgia,serif;letter-spacing:-.8px;margin:4px 0}
+.route{margin-top:9px;color:#c7cfdc;font-size:13px}
+.route span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#eda878;box-shadow:0 0 10px #ffc48450}
+#two:before{background:#92d8fb}.route .done:before{content:'✓';color:var(--a);background:none!important}
+.route i{width:24px;border-top:1px solid #ffffff50}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.round,#frame,.zoom,#dock,dialog{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px)}
+.round{width:44px;font-size:19px}
+#frame,.zoom{border-radius:28px;gap:8px;color:#d6e3f3}
+#frame{padding:0 15px;font-size:13px}
+.zoom{gap:0}.zoom button{width:44px;font-size:20px}
+.hud{margin-bottom:10px}
+#dock{border-radius:23px;padding:16px;box-shadow:0 12px 30px #0003}
+.status{margin-bottom:14px;color:#d6e3ef;font-size:12px;font-variant-numeric:tabular-nums}
+.track{width:105px;background:#304454;height:4px;margin-top:6px;border-radius:4px;overflow:hidden;display:flex}
+#fill{background:var(--a)}#cost{background:#f6b982}
+.primary{background:var(--a);color:#082223;padding:0 20px;font-weight:600;flex:1}
+.primary:hover{background:#c9fff4}
+#rates{gap:0}#rates button{min-width:40px;color:#b8c5d6}#rates .on{background:#233444;color:white}
+#forecast{font-size:13px;color:var(--a);min-height:24px}
+#inputs{margin-bottom:10px}
+.field{display:grid;grid-template-columns:58px 38px 1fr 38px 60px;align-items:center;min-height:42px}
+.field button{font-size:17px}
+input{width:100%;margin:0;accent-color:var(--a);height:34px;touch-action:none}
+output{text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+#cancel{flex:.6;border:1px solid var(--line)}
+dialog{width:min(390px,92vw);border-radius:24px;color:inherit;padding:24px;max-height:90dvh;touch-action:pan-y}
+dialog::backdrop{background:#02060f99}dialog p,details{line-height:1.55;color:#c8d6e7}dialog button{width:100%;margin-top:20px}summary{cursor:pointer;color:var(--a)}
+@media(max-width:370px),(max-height:720px){
+header,main{width:calc(100% - 20px)}header{top:max(9px,env(safe-area-inset-top))}main{bottom:max(7px,env(safe-area-inset-bottom))}
+#dock{padding:10px}.field{grid-template-columns:50px 34px 1fr 34px 55px}.field button{min-height:35px}.field{min-height:35px}
+.row{gap:5px}.primary{padding:0 9px}#rates button{min-width:34px}
+h1{font-size:27px}.route{margin-top:3px}.hud,.status{margin-bottom:5px}}
+@media(orientation:landscape) and (max-height:570px){main{left:auto;right:10px;transform:none;width:306px}header{left:12px;transform:none;width:300px}main:has(#planner:not([hidden])) .hud{position:absolute;right:0;bottom:100%}}
+header:before{content:'';position:fixed;inset:-70px -12px -18px;z-index:-1;background:linear-gradient(#050c18aa,transparent);pointer-events:none}
