@@ -252,11 +252,18 @@ function drawInstrument(){
    }
   }
   ctx.rotate(params.heading*Math.PI/180)
-  glow(ctx,0,-radius,23,'#81ffe980')
-  line([{x:0,y:-radius+32},{x:0,y:-radius-5}],mint,2)
-  dot(ctx,0,-radius,5,mint)
-  circle(0,-radius,10,mint,1)
-  dot(ctx,0,radius,3.5,amber)
+  // Both arrows point along the impulse. One leaves the dial, one enters it.
+  ctx.lineCap='round'
+  ctx.lineJoin='round'
+  for(const [tip,color] of [[-radius,mint],[radius-34,amber]]){
+   glow(ctx,0,tip+10,23,color+'66')
+   const shaft=[{x:0,y:tip+34},{x:0,y:tip}]
+   const head=[{x:-8,y:tip+11},shaft[1],{x:8,y:tip+11}]
+   for(const path of [shaft,head]){
+    line(path,'#081222cc',6)
+    line(path,color,3)
+   }
+  }
  }else{
   const x=fuelX(),h=fuelHeight(),base=mapArea.y+h/2
   const level=base-h*params.amount/player.fuel

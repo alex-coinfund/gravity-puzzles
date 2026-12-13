@@ -128,8 +128,8 @@ function checkOrbit(p,step,x0,y0,t0){
 }
 function clampArc(a){return Math.max(-Math.PI/2,Math.min(Math.PI/2,a))}
 function tapKick(p,angle,chain){
- const dv=.16*(1+.07*chain)
- const fuel=Math.min(p.fuel,(dryMass()+p.fuel)*(-Math.expm1(-dv/exhaustSpeed)))
+ // Hundredths of the original supply, independent of body mass.
+ const fuel=Math.min(p.fuel,(10+Math.min(chain,3))/100)
  impulse(p,angle,fuel)
  return fuel
 }

@@ -38,21 +38,18 @@ function setPlay(v){
  $('play').ariaLabel=v?'Pause':'Play'
 }
 function setPlan(v){
+ cancelGesture()
  setPlay(false);planning=v;syncDock()
  lastTap=-Infinity
- params.delay=0
- const preset=player.approach?(player.arc?2:level===2?20:28):level===2?(player.assist?3:70):38
- params.amount=Math.min(preset,player.fuel);params.heading=level===2?234:0
- if(v&&player.approach){
-  const m=localMotion(player)
-  params.heading=wrap((Math.atan2(-m.vy,-m.vx)+rotation)*180/Math.PI+90)
- }
+ clearTimeout(costTimer)
+ $('spent').style.opacity=0
+ params.delay=params.amount=params.heading=0
  $('forecast').hidden=!v;document.querySelector('.route').style.visibility=v?'hidden':''
  fadeStart=Infinity;resetWheel()
  dirty=true
 }
 function home(){
- view=null;zoom=1;focus=0;automatic=true;pan={x:0,y:0};$('frame').querySelector('span').textContent='System';dirty=true
+ view=null;zoom=1;focus=0;automatic=true;pan={x:0,y:0};showFrame();dirty=true
 }
 function reset(){
  player=start();checkpoint=null;extended=false;particles=[];ending=null;carry=0
@@ -76,12 +73,11 @@ function update(){
  $('two').classList.toggle('done',gateOpen)
  $('three').classList.toggle('done',player.end==='win')
  $('two').textContent=gateOpen?'Gate open':player.arc?'Orbit '+Math.floor(Math.abs(player.arc)*180/Math.PI)+'° / 90°':player.approach?'Brake at Lyra':'Orbit Lyra'
- $('arrival').hidden=!!player.end||planning||!player.approach||focus===3
  $('one').textContent=player.assist?'Vela assist':player.inside?'Passing Vela':'Vela assist'
  $('plan').disabled=player.fuel===0
  if(planning){
   readout()
-  $('fire').disabled=!!launch.end||!params.amount
+  $('fire').disabled=!!launch.end||!goal.amount
   let msg
   if(launch.end)msg='Wait limit · '+(launch.t-player.t).toFixed(2)+' s'
   else if(last.end==='win')msg='Gate crossing · T + '+last.t.toFixed(2)+' s'
@@ -108,15 +104,21 @@ function burst(p,a,power=1){
    life:1,decay:(.62+Math.random()*.49)/(.73+power*.27),r:.45+1.12*Math.random()})
  }
 }
-function correct(pt){
+let costTimer,spent=0
+function correct(pt,origin){
  if(planning||player.end||!player.fuel||!playerPoint)return
  const now=performance.now(),gap=now-lastTap
- chain=gap<460?Math.min(5,1+chain*(1-gap/1000)):0
+ chain=gap<460?chain+1:0
  if(!chain)checkpoint={...player}
  lastTap=now
- const angle=Math.atan2(pt.y-playerPoint.y,pt.x-playerPoint.x)
- burst(player,angle-rotation,.65+chain*.065)
- tapKick(player,angle*180/Math.PI-90,chain)
+ const angle=Math.atan2(pt.y-origin.y,pt.x-origin.x)
+ const fuel=tapKick(player,angle*180/Math.PI-90,chain)
+ burst(player,angle-rotation,.35*fuel/.1)
+ spent=(chain?spent:0)+fuel
+ $('spent').textContent='−'+(spent<.005?'<0.01':spent.toFixed(2))+'%'
+ $('spent').style.opacity=1
+ clearTimeout(costTimer)
+ costTimer=setTimeout(()=>$('spent').style.opacity=0,1500)
  dirty=true
 }
 $('fire').onclick=()=>{
@@ -139,13 +141,13 @@ let tool='',resume=false,tip=0
 const tips=[
  'Gain speed at Vela, then brake into orbit around Lyra. Use ¼× or pause to plan your approach.',
  'Stay in a closed orbit inside the blue circle for 90°, then meet the violet gate.',
- 'Tap empty space to eject mass. You recoil away from your finger. Quick taps build power.',
- 'Tap a planet to change frames. Pinch to zoom, drag to pan. The crosshair restores the system.',
+ 'Tap to eject toward your finger and recoil away. Cost starts at 0.10%. Quick taps add 0.01% up to 0.13%.',
+ 'Use two fingers to pan or pinch to zoom. Choose a planet by name. The crosshair restores the system.',
  'Plan burn pauses time. Slide the wheel sideways. Drag up as you slide to make finer changes.',
- 'Aim · Turn the compass or tap its rim. The mint mark shows recoil, clockwise from up.',
+ 'Aim · Turn the compass or tap its rim. Mint points out. Amber points in from the exhaust side.',
  'Fuel · Slide up or down anywhere to change mass. Tap the scale to set it directly.',
  'Combined · Pull from your sphere to eject. Drag elsewhere to move the rod. The wheel trims aim.',
- 'Pan with two fingers in any mode, or one in Wait. Tap a planet to change the reference frame.',
+ 'Switch frames with the planet buttons while planning. Your timing, aim and fuel stay the same.',
  'Transfer hint · Try a closest radius near 30. Brake against your motion near Lyra.',
  'Example · Wait 4.9 s, aim 10°, fuel 38%. Brake near T + 28 s at 326°, 36%.'
 ]
@@ -180,6 +182,7 @@ function syncDock(){
  $('again').classList.toggle('secondary',!$('nextLevel').hidden)
 }
 function selectTool(name){
+ cancelGesture()
  if(!tool)resume=running
  tool=tool===name?'':name
  setPlay(!tool&&resume&&!player.end&&!planning)
@@ -199,7 +202,7 @@ $('undo').onclick=()=>{tool='';restore()}
 function loadLevel(){
  const next=location.hash==='#2'?2:1
  if(next!==level){
-  selectLevel(next);tool='';drag=null;pointers.clear();reset()
+  selectLevel(next);tool='';reset()
  }
  $('title').textContent=level===2?'Far Tide':'The Slingshot'
  document.title=$('title').textContent+' · Orbit'
@@ -439,15 +442,28 @@ function centerBody(i){
  focus=i;automatic=false
  zoom=i===3?Math.max(1,Math.min(W,view.cy*2-240)/(155*view.base)):i===1?4:i?2:1
  pan={x:0,y:0}
- $('frame').querySelector('span').textContent=bodies[focus].name
+ showFrame()
  dirty=true
 }
-$('arrival').onclick=()=>centerBody(3)
-$('frame').onclick=home
+const frames=[...document.querySelectorAll('.frames button')]
+function showFrame(){
+ frames.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===focus)))
+}
+frames.forEach((button,i)=>button.onclick=()=>{
+ cancelGesture()
+ if(i)centerBody(i)
+ else home()
+})
 $('plus').onclick=()=>magnify(1.45)
 $('minus').onclick=()=>magnify(1/1.45)
 canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)}
+const tapLimit=450
 const pointers=new Map()
+canvas.oncontextmenu=e=>e.preventDefault()
+function cancelGesture(){
+ pointers.clear()
+ drag=null
+}
 let drag
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 function pair(){
@@ -459,13 +475,21 @@ canvas.onpointerdown=e=>{
  canvas.setPointerCapture(e.pointerId)
  const pt={x:e.clientX,y:e.clientY}
  pointers.set(e.pointerId,pt)
- if(pointers.size===2)drag={type:'pinch',last:pair()}
+ if(pointers.size===2){
+  // The first finger can move before the second lands. Discard any
+  // accidental instrument edits from that same contact.
+  if(drag?.before&&drag.moved){
+   Object.assign(goal,drag.before)
+   settling=true
+  }
+  drag={type:'pinch',last:pair()}
+ }
  if(pointers.size===1){
-  const ds=dist(pt,playerPoint)
-  const target=targets.map((p,i)=>({i,d:dist(pt,p),r:p.r})).filter(v=>v.d<Math.max(22,v.r)).sort((a,b)=>a.d-b.d)[0]
-  const onPlayer=ds<24&&player.fuel&&(!target||target.d>=ds)
-  const type=planning&&mode!=='delay'?mode:!planning&&onPlayer?'pull':'pan'
-  drag={type,target,first:pt,last:pt,moved:false}
+  const type=planning?mode:'flight'
+  const threshold=type==='flight'?12:3
+  drag={type,first:pt,last:pt,moved:false,threshold,origin:{...playerPoint},start:e.timeStamp,
+   before:planning?{...goal}:null}
+  const onPlayer=dist(pt,playerPoint)<24
   if(type==='combined')drag.vector=onPlayer?{x:0,y:0}:ejection(goal)
   if(type==='heading')drag.onDial=dist(pt,mapArea)>dialRadius()*.5
  }
@@ -483,13 +507,9 @@ canvas.onpointermove=e=>{
   zoom*=ratio;draw();drag.last=p;return
  }
  const d=dist(pt,drag.first)
- if(!drag.moved&&d<(drag.type==='pan'||drag.type==='pull'?5:2))return
+ if(!drag.moved&&d<drag.threshold)return
  drag.moved=true
- if(drag.type==='pull'){
-  setPlan(true);choose('combined')
-  drag.type='combined';drag.vector={x:0,y:0}
-  params.amount=0
- }
+ if(drag.type==='flight'||drag.type==='delay')return
  if(drag.type==='combined'){
   const v=drag.vector
   v.x+=pt.x-last.x;v.y+=pt.y-last.y
@@ -511,28 +531,28 @@ canvas.onpointermove=e=>{
   }else target('heading',goal.heading+(pt.x-last.x)*.1)
  }else if(drag.type==='amount'){
   target('amount',goal.amount+(last.y-pt.y)*player.fuel/fuelHeight())
- }else{manual();pan.x+=pt.x-last.x;pan.y+=pt.y-last.y}
+ }
  drag.last=pt;dirty=true
 }
 canvas.onpointerup=canvas.onpointercancel=e=>{
- pointers.delete(e.pointerId)
- if(!drag)return
-
- if(e.type==='pointerup'&&!drag.moved&&drag.type!=='pinch'&&dist(drag.first,{x:e.clientX,y:e.clientY})<6){
-  if(drag.type==='pull'&&!planning){setPlan(true);choose('combined')}
-  else if(drag.target&&dist(drag.first,targets[drag.target.i])<=targets[drag.target.i].r+4)centerBody(drag.target.i)
-  else if(drag.type==='heading'&&Math.abs(dist(drag.first,mapArea)-dialRadius())<21){
-   target('heading',bearing(drag.first))
-  }else if(drag.type==='amount'&&Math.abs(drag.first.x-fuelX())<23){
-   target('amount',player.fuel*(.5+(mapArea.y-drag.first.y)/fuelHeight()))
-  }
-  else if(drag.target){
-   centerBody(drag.target.i)
-  }else if(drag.type==='pan')correct(drag.first)
+ if(!pointers.delete(e.pointerId)||!drag)return
+ const g=drag
+ if(g.type==='pinch'){
+  if(pointers.size===2)g.last=pair()
+  if(!pointers.size)drag=null
+  return
  }
  drag=null
+ if(e.type!=='pointerup'||g.moved||e.timeStamp-g.start>=tapLimit||
+    dist(g.first,{x:e.clientX,y:e.clientY})>=g.threshold)return
+ if(g.type==='heading'&&Math.abs(dist(g.first,mapArea)-dialRadius())<21){
+  target('heading',bearing(g.first))
+ }else if(g.type==='amount'&&Math.abs(g.first.x-fuelX())<23){
+  target('amount',player.fuel*(.5+(mapArea.y-g.first.y)/fuelHeight()))
+ }else if(g.type==='flight'&&dist(g.first,g.origin)>2)correct(g.first,g.origin)
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)setPlay(false)})
+canvas.onlostpointercapture=e=>{if(pointers.has(e.pointerId))cancelGesture()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();setPlay(false)}})
 function loop(now){
  const elapsed=Math.min(.1,(now-previous)/1000);previous=now
  approach(elapsed)

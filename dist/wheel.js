@@ -1,5 +1,5 @@
 // Inputs are continuous. Round only the displayed values.
-const params={delay:0,heading:0,amount:60}
+const params={delay:0,heading:0,amount:0}
 const goal={...params}
 const fields={
  delay:{label:'Wait',unit:' s',scale:.035,max:12},
@@ -44,9 +44,9 @@ function resetWheel(){
 function hint(){
  $('gesture').textContent={
   delay:goal.delay===0?'Slide right to add time · Drag up for precision':'Slide sideways · Drag up for precision',
-  heading:'Turn the compass or slide the wheel',
-  amount:'Drag up or down anywhere, or use the wheel',
-  combined:'Drag to pull · Wheel trims aim'
+  heading:'Mint acceleration · Amber propellant',
+  amount:'Slide vertically · Two fingers to pan',
+  combined:'Pull to aim · Two fingers to pan'
  }[mode]
 }
 function readout(){
