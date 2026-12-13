@@ -184,3 +184,91 @@ function drawEnding(q,r,time){
  }
  ctx.restore()
 }
+
+// Instruments share a screen-space origin. Changing reference frame or
+// zoom never changes the number of pixels available for a gesture.
+function dialRadius(){return Math.min(mapArea.w,mapArea.h)/2-34}
+function fuelHeight(){return mapArea.h-42}
+function fuelX(){return mapArea.w-30}
+function rodLength(){return Math.max(140,Math.min(mapArea.w,mapArea.h)*.9)}
+function bearing(pt){return Math.atan2(pt.x-mapArea.x,mapArea.y-pt.y)*180/Math.PI}
+function ejection(values){
+ const angle=values.heading*Math.PI/180
+ const length=rodLength()*values.amount/player.fuel
+ return {x:-Math.sin(angle)*length,y:Math.cos(angle)*length}
+}
+function drawVector(q,r){
+ if(!params.amount)return
+ const v=ejection(params),len=Math.hypot(v.x,v.y)
+ if(!len)return
+ const x=v.x/len,y=v.y/len
+ const point=d=>({x:q.x+d*x,y:q.y+d*y})
+ const start=point(r+5)
+ // Mint indicates the impulse, amber the ejected mass.
+ const recoil=point(-r-10)
+ dot(ctx,recoil.x,recoil.y,2.4,mint)
+ if(mode!=='combined'){
+  dot(ctx,start.x,start.y,2.6,amber)
+  return
+ }
+ const top=mapArea.y-mapArea.h/2+8,bottom=mapArea.y+mapArea.h/2-8
+ const tx=x===0?Infinity:((x>0?mapArea.w-12:12)-q.x)/x
+ const ty=y===0?Infinity:((y>0?bottom:top)-q.y)/y
+ // Compress only the display near a screen edge. Retain the full virtual
+ // lever and a moving handle even when a long pull would leave the screen.
+ const available=Math.min(tx,ty)-r-6
+ if(available<=0)return
+ const fraction=len/rodLength()
+ const end=r+6+len/(1+fraction*Math.max(0,rodLength()/available-1))
+ const handle=point(end)
+ line([start,handle],amber+'bb',1.25,[5,4])
+ circle(handle.x,handle.y,8,amber,1.5)
+ dot(ctx,handle.x,handle.y,3,amber)
+}
+function drawInstrument(){
+ if(mode==='delay'||mode==='combined')return
+ ctx.save()
+ ctx.font='500 12px system-ui'
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ ctx.shadowColor='#030916';ctx.shadowBlur=4
+ if(mode==='heading'){
+  const radius=dialRadius()
+  ctx.translate(mapArea.x,mapArea.y)
+  circle(0,0,radius,'#badcef6b',1)
+  for(let i=0;i<120;i++){
+   const a=i*TAU/120,x=Math.sin(a),y=-Math.cos(a)
+   const pos=n=>({x:n*x,y:n*y})
+   line([pos(radius),pos(radius-(i%10===0?13:i%5===0?8:4))],i%5?'#b4d7f255':'#dceeffba',1)
+   if(i%30===0){
+    const label=pos(radius+17)
+    ctx.fillStyle='#d5e6f4'
+    ctx.fillText(i*3+'°',label.x,label.y)
+   }
+  }
+  ctx.rotate(params.heading*Math.PI/180)
+  glow(ctx,0,-radius,23,'#81ffe980')
+  line([{x:0,y:-radius+32},{x:0,y:-radius-5}],mint,2)
+  dot(ctx,0,-radius,5,mint)
+  circle(0,-radius,10,mint,1)
+  dot(ctx,0,radius,3.5,amber)
+ }else{
+  const x=fuelX(),h=fuelHeight(),base=mapArea.y+h/2
+  const level=base-h*params.amount/player.fuel
+  ctx.lineCap='round'
+  line([{x,y:base},{x,y:base-h}],'#122338cd',7)
+  line([{x,y:base},{x,y:base-h}],'#b0c9d38c',1)
+  line([{x,y:base},{x,y:level}],amber,3)
+  for(let i=0;i<=40;i++){
+   const y=base-i*h/40
+   line([{x:x-5,y},{x:x-(i%10===0?17:9),y}],'#e1e9f28c',1)
+  }
+  ctx.fillStyle='#e3eef6'
+  ctx.fillText(+player.fuel.toFixed(1)+'%',x-6,base-h-13)
+  ctx.fillText('0%',x,base+13)
+  glow(ctx,x,level,24,'#ffb17890')
+  dot(ctx,x,level,7,'#162331')
+  circle(x,level,8,amber,2)
+  dot(ctx,x,level,3,amber)
+ }
+ ctx.restore()
+}

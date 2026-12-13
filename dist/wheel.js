@@ -7,7 +7,7 @@ const fields={
  amount:{label:'Fuel',unit:'%',scale:.48,get max(){return player.fuel}}
 }
 const wheel=$('wheel'),choices=[...document.querySelectorAll('[data-field]')]
-let active='delay',scrub=null,tickOffset=0,settling=false
+let mode='delay',active='delay',scrub=null,tickOffset=0,settling=false
 function wrap(n){return (n%360+360)%360}
 function target(key,n){
  goal[key]=key==='heading'?wrap(n):clamp(n,0,fields[key].max)
@@ -28,11 +28,12 @@ function approach(elapsed){
  dirty=true
 }
 function choose(key){
- active=key
+ mode=key
+ active=key==='combined'?'heading':key
  for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.field===key))
- wheel.setAttribute('aria-label',fields[key].label)
+ wheel.setAttribute('aria-label',fields[active].label)
  wheel.setAttribute('aria-valuemin',0)
- wheel.setAttribute('aria-valuemax',fields[key].max)
+ wheel.setAttribute('aria-valuemax',fields[active].max)
  hint()
  dirty=true
 }
@@ -41,11 +42,18 @@ function resetWheel(){
  choose('delay')
 }
 function hint(){
- $('gesture').textContent=active==='delay'&&goal.delay===0?'Slide right to add time · Drag up for precision':'Slide sideways · Drag upward for finer control'
+ $('gesture').textContent={
+  delay:goal.delay===0?'Slide right to add time · Drag up for precision':'Slide sideways · Drag up for precision',
+  heading:'Turn the compass or slide the wheel',
+  amount:'Drag up or down anywhere, or use the wheel',
+  combined:'Drag to pull · Wheel trims aim'
+ }[mode]
 }
 function readout(){
  for(const b of choices){
-  const k=b.dataset.field,v=k==='delay'&&params[k]>0&&params[k]<.0005?'<0.001':params[k].toFixed(3)
+  const k=b.dataset.field
+  if(k==='combined')continue
+  const v=k==='delay'&&params[k]>0&&params[k]<.0005?'<0.001':params[k].toFixed(3)
   b.firstElementChild.textContent=(k==='heading'&&v==='360.000'?'0.000':v)+fields[k].unit
  }
  wheel.setAttribute('aria-valuenow',params[active].toFixed(3))

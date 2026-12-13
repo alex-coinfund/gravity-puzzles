@@ -135,14 +135,17 @@ speedButtons.forEach((b,i)=>b.onclick=()=>{rate=[.25,1,4][i];updateRates()})
 // Help and navigation share the playback dock. Neither covers the map.
 let tool='',resume=false,tip=0
 const tips=[
- 'Gain speed at Vela, then brake into orbit around Lyra. Time pauses on approach.',
+ 'Gain speed at Vela, then brake into orbit around Lyra. Use ¼× or pause to plan your approach.',
  'Stay in a closed orbit inside the blue circle for 90°, then meet the violet gate.',
  'Tap empty space to eject mass. You recoil away from your finger. Quick taps build power.',
  'Tap a planet to change frames. Pinch to zoom, drag to pan. The crosshair restores the system.',
  'Plan burn pauses time. Slide the wheel sideways. Drag up as you slide to make finer changes.',
- 'Aim measures recoil clockwise from up. The mint curve predicts the next 36 seconds.',
+ 'Aim · Turn the compass or tap its rim. The mint mark shows recoil, clockwise from up.',
+ 'Fuel · Slide up or down anywhere to change mass. Tap the scale to set it directly.',
+ 'Combined · Pull from your sphere to eject. Drag elsewhere to move the rod. The wheel trims aim.',
+ 'Pan with two fingers in any mode, or one in Wait. Tap a planet to change the reference frame.',
  'Transfer hint · Try a closest radius near 30. Brake against your motion near Lyra.',
- 'Example · Wait 4.9 s, aim 10°, fuel 38%. At approach try 3.4 s, 326°, 36%. Fine-tune the crossing.'
+ 'Example · Wait 4.9 s, aim 10°, fuel 38%. Brake near T + 28 s at 326°, 36%.'
 ]
 function showTip(i){
  tip=i
@@ -213,6 +216,7 @@ function screen(p){
  const v=relative(p)
  return {x:view.x+v.x*view.s,y:view.y+v.y*view.s}
 }
+let mapArea
 function camera(){
  // Freeze the last rendered framing on pause, including any camera easing.
  if(view&&player.end){
@@ -228,6 +232,7 @@ function camera(){
  let bottom=document.querySelector('main').getBoundingClientRect().top-10,right=W
  if(W>H&&H<=570){bottom=H-8;right=W-315}
  const h=Math.max(100,bottom-top),launch=player
+ mapArea={x:right/2,y:top+h/2,w:right,h}
  let points=bodies.map(b=>relative({...pos(b,launch.t),t:launch.t}))
  points.push(relative(launch))
  // Reserve room for Lyra’s motion through a transfer, even before planning.
@@ -345,11 +350,7 @@ function draw(){
  }
  ctx.restore()
  const q=playerPoint=screen(launch),r=Math.max(5,2*s)
- if(planning&&params.amount){
-  const a=params.heading*Math.PI/180,d=18+params.amount*.66
-  let to={x:q.x-Math.sin(a)*d,y:q.y+Math.cos(a)*d}
-  line([q,to],amber,1.5,[4,3]);circle(to.x,to.y,5,amber,1.5)
- }
+ if(planning&&!tool)drawVector(q,r)
  if(ending)drawEnding(q,r,Math.max(0,ending.age-ending.delay))
  else if(!player.end){
   world(4,q.x,q.y,r,t)
@@ -362,6 +363,11 @@ function draw(){
   if(i===0)dy=-r-12
   if(Math.hypot(q.x-x,q.y-y-dy)<27)dy=dy<0?r+18:-r-12
   if(i===1&&planning&&Math.abs(q.x-x)<18)return
+  if(planning&&mode==='heading'){
+   const dx=Math.abs(x-mapArea.x),dy0=Math.abs(y+dy-mapArea.y)
+   const edge=dialRadius()+17
+   if((Math.abs(dx-edge)<32&&dy0<15)||(dx<32&&Math.abs(dy0-edge)<15))dy=dy<0?r+18:-r-12
+  }
   ctx.fillStyle=['#ecd3ae','#cebee6',amber,blue][i]
   ctx.fillText(bodies[i].name.toUpperCase().split('').join(' '),x,y+dy)
  })
@@ -377,6 +383,7 @@ function draw(){
   ctx.fillStyle=mint;ctx.fillText('YOU',a+21,b+8)
  }
  ctx.shadowBlur=0
+ if(planning&&!tool)drawInstrument()
 }
 function manual(){
  if(!view)draw()
@@ -420,14 +427,12 @@ canvas.onpointerdown=e=>{
  if(pointers.size===2)drag={type:'pinch',last:pair()}
  if(pointers.size===1){
   const ds=dist(pt,playerPoint)
-  const angle=params.heading*Math.PI/180,r=18+params.amount*.66
-  const offset={x:-Math.sin(angle)*r,y:Math.cos(angle)*r}
-  if(planning&&params.amount&&dist(pt,{x:playerPoint.x+offset.x,y:playerPoint.y+offset.y})<17&&ds>17){
-   drag={type:'handle',first:pt,last:pt,offset,moved:false}
-   return
-  }
   const target=targets.map((p,i)=>({i,d:dist(pt,p),r:p.r})).filter(v=>v.d<Math.max(22,v.r)).sort((a,b)=>a.d-b.d)[0]
-  drag={type:ds<24&&player.fuel&&(!target||target.d>=ds)?'aim':'pan',target,first:pt,last:pt,moved:false}
+  const onPlayer=ds<24&&player.fuel&&(!target||target.d>=ds)
+  const type=planning&&mode!=='delay'?mode:!planning&&onPlayer?'pull':'pan'
+  drag={type,target,first:pt,last:pt,moved:false}
+  if(type==='combined')drag.vector=onPlayer?{x:0,y:0}:ejection(goal)
+  if(type==='heading')drag.onDial=dist(pt,mapArea)>dialRadius()*.5
  }
 }
 canvas.onpointermove=e=>{
@@ -435,24 +440,42 @@ canvas.onpointermove=e=>{
  const pt={x:e.clientX,y:e.clientY},last=drag.last
  pointers.set(e.pointerId,pt)
  if(drag.type==='pinch'){
-  const p=pair();manual();pan.x+=p.x-last.x;pan.y+=p.y-last.y
-  magnify(p.d/last.d,last.x,last.y);drag.last=p;return
+  if(pointers.size!==2)return
+  const p=pair();manual()
+  const ratio=clamp(zoom*p.d/last.d,.4,14)/zoom
+  pan.x+=p.x-last.x+(last.x-view.x)*(1-ratio)
+  pan.y+=p.y-last.y+(last.y-view.y)*(1-ratio)
+  zoom*=ratio;draw();drag.last=p;return
  }
  const d=dist(pt,drag.first)
- if(!drag.moved&&d<5&&drag.type!=='handle')return
+ if(!drag.moved&&d<(drag.type==='pan'||drag.type==='pull'?5:2))return
  drag.moved=true
- if(drag.type==='handle'){
-  const x=drag.offset.x+pt.x-drag.first.x,y=drag.offset.y+pt.y-drag.first.y
-  target('heading',Math.atan2(-x,y)*180/Math.PI)
-  target('amount',(Math.hypot(x,y)-18)/.66)
- }else if(drag.type==='aim'){
-  if(!planning){
-   setPlan(true)
-   params.amount=0
-   params.heading=wrap(Math.atan2(drag.first.x-pt.x,pt.y-drag.first.y)*180/Math.PI)
+ if(drag.type==='pull'){
+  setPlan(true);choose('combined')
+  drag.type='combined';drag.vector={x:0,y:0}
+  params.amount=0
+ }
+ if(drag.type==='combined'){
+  const v=drag.vector
+  v.x+=pt.x-last.x;v.y+=pt.y-last.y
+  const length=Math.hypot(v.x,v.y),limit=rodLength()
+  if(length>limit){v.x*=limit/length;v.y*=limit/length}
+  if(length>1){
+   const angle=Math.atan2(-v.x,v.y)*180/Math.PI
+   if(!params.amount)params.heading=wrap(angle)
+   target('heading',angle)
   }
-  target('heading',Math.atan2(drag.first.x-pt.x,pt.y-drag.first.y)*180/Math.PI)
-  target('amount',(d-6)/1.15)
+  target('amount',length>1?length/limit*player.fuel:0)
+ }else if(drag.type==='heading'){
+  const radius=dialRadius()
+  if(drag.onDial){
+   if(Math.min(dist(last,mapArea),dist(pt,mapArea))>radius*.3){
+    const delta=wrap(bearing(pt)-bearing(last)+180)-180
+    target('heading',goal.heading+delta)
+   }
+  }else target('heading',goal.heading+(pt.x-last.x)*.1)
+ }else if(drag.type==='amount'){
+  target('amount',goal.amount+(last.y-pt.y)*player.fuel/fuelHeight())
  }else{manual();pan.x+=pt.x-last.x;pan.y+=pt.y-last.y}
  drag.last=pt;dirty=true
 }
@@ -461,7 +484,13 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
  if(!drag)return
 
  if(e.type==='pointerup'&&!drag.moved&&drag.type!=='pinch'&&dist(drag.first,{x:e.clientX,y:e.clientY})<6){
-  if(drag.type==='aim'&&!planning)setPlan(true)
+  if(drag.type==='pull'&&!planning){setPlan(true);choose('combined')}
+  else if(drag.target&&dist(drag.first,targets[drag.target.i])<=targets[drag.target.i].r+4)centerBody(drag.target.i)
+  else if(drag.type==='heading'&&Math.abs(dist(drag.first,mapArea)-dialRadius())<21){
+   target('heading',bearing(drag.first))
+  }else if(drag.type==='amount'&&Math.abs(drag.first.x-fuelX())<23){
+   target('amount',player.fuel*(.5+(mapArea.y-drag.first.y)/fuelHeight()))
+  }
   else if(drag.target){
    centerBody(drag.target.i)
   }else if(drag.type==='pan')correct(drag.first)
@@ -475,9 +504,7 @@ function loop(now){
  if(running){
   carry+=elapsed*rate
   while(carry>=dt&&!player.end){
-   const inbound=!player.approach
    advance(player);carry-=dt;dirty=true
-   if(inbound&&player.approach&&!player.end){setPlay(false);carry=0;break}
   }
   if(player.end)finish()
  }

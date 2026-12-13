@@ -49,14 +49,15 @@
 </div>
 <div id="planner" hidden>
 <div class="choices">
-<button id="cancel" aria-label="Cancel burn">×</button>
 <button data-field="delay">Wait<span></span></button>
 <button data-field="heading">Aim<span></span></button>
 <button data-field="amount">Fuel<span></span></button>
-<button id="fire" class="primary">Burn</button>
+<button data-field="combined">Combined<span>Aim + fuel</span></button>
 </div>
+<div class="adjust"><button id="cancel" aria-label="Cancel burn">×</button>
 <div id="wheel" role="slider" tabindex="0" aria-label="Wait" aria-describedby="gesture">
 <div id="ticks"></div></div>
+<button id="fire" class="primary">Burn</button></div>
 <div id="gesture">Slide sideways · Lift higher for finer control</div>
 </div>
 </div>
