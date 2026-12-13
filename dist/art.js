@@ -100,8 +100,8 @@ for(let j=0;j<90;j++){
 }
 
 function drawGate(t,s,launch){
- const g=screen(gate(t)),l=targets[3],open=Math.abs(launch.arc)>=Math.PI/2
- const radius=Math.max(5,gateWidth*s),violet='#dfaaff'
+ const g=screen(gate(t)),l=targets[3],open=unlocked(launch)
+ const radius=Math.max(open?2:5,gateWidth*s),violet=open?'#98ffe2':'#dfaaff'
  circle(l.x,l.y,gateRadius*s,violet+'65',1,[1,4])
  ctx.save()
  ctx.translate(g.x,g.y)
@@ -113,12 +113,18 @@ function drawGate(t,s,launch){
   ctx.strokeStyle=open?'#fff2ff':violet
   ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,radius,.21,TAU/3-.21);ctx.stroke()
  }
- if(!open)dot(ctx,0,0,1.8,violet)
+ if(!open){
+  dot(ctx,0,0,1.8,violet)
+  if(launch.arc){
+   ctx.beginPath();ctx.arc(0,0,radius+4,0,TAU*Math.abs(launch.arc)/(Math.PI/2))
+   ctx.strokeStyle=mint;ctx.stroke()
+  }
+ }else glow(ctx,0,0,radius*1.6,'#8fffe45c')
  ctx.restore()
  if(focus===3&&player.end!=='win'){
   ctx.save()
   ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.fillStyle=violet
-  ctx.fillText('EXIT',g.x,g.y+(g.y>l.y?radius+15:-radius-7))
+  ctx.fillText(open?'EXIT':'LOCKED',g.x,g.y+(g.y>l.y?radius+15:-radius-7))
   ctx.restore()
  }
  const meet=prediction.gateMeet

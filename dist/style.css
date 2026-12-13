@@ -78,3 +78,8 @@ header:before{content:'';position:fixed;inset:-70px -12px -18px;z-index:-1;backg
 #actions button{flex:1;padding:0 6px}
 #actions{font-size:13px}
 #actions button:not(.primary){border:1px solid var(--line)}
+
+nav.eyebrow{display:flex;align-items:center;gap:4px;height:26px;margin-top:-3px}
+.eyebrow a{letter-spacing:1px;display:grid;place-items:center;width:40px;height:34px;font-size:13px;text-decoration:none;color:#b8c5d6;pointer-events:auto}
+.eyebrow a[aria-current]{background:#e8bc8821;color:#ffdaa4;border-radius:20px}
+#actions #again.secondary{background:none;color:var(--a);border:1px solid var(--line)}

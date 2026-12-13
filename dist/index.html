@@ -20,7 +20,7 @@
 <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
 </defs></svg>
 <header>
-<div class="row"><div><div class="eyebrow">LEVEL &nbsp; 01</div><h1>The Slingshot</h1></div>
+<div class="row"><div><nav aria-label="Level" class="eyebrow">LEVEL <a href="#1" aria-label="Level 1" id="first">01</a><a href="#2" aria-label="Level 2" id="second">02</a></nav><h1 id="title">The Slingshot</h1></div>
 <button id="help" class="round" aria-label="How to play">?</button>
 <button id="restart" class="round" aria-label="Restart level"><svg><use href="#resetIcon"/></svg></button></div>
 <div class="route"><span id="one">Vela assist</span><i></i><span id="two">Orbit Lyra</span><i></i><span id="three">Exit</span></div>
@@ -41,7 +41,7 @@
 <div class="row" id="actions" hidden>
 <button id="back">Back</button>
 <button id="undo">Undo burn</button>
-<button id="again" class="primary">Restart</button>
+<button id="again" class="primary">Restart</button><button id="nextLevel" class="primary" hidden>Next level</button>
 </div></div>
 <div id="tips" hidden>
 <div id="tip" aria-live="polite"></div>
