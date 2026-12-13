@@ -223,22 +223,25 @@ function createSimulation(description){
  function unlocked(p){
   return (!assist||assist.optional||p.assist)&&Math.abs(p.arc)>=arcGoal
  }
+ // Undo changes the trajectory, but an earned exit lasts for the attempt.
+ function restoreCheckpoint(checkpoint,current){
+  if(!exit||!unlocked(current))return {...checkpoint}
+  return {...checkpoint,arc:current.arc,assist:current.assist||checkpoint.assist}
+ }
  function checkDestination(p,step,x0,y0,t0,previous){
   const m=localMotion(p)
   if(m.r<=approachDistance)p.approach=true
   const ready=unlocked(p)
-  if(capture){
-   if(m.r>arrival){p.arc=0;return}
-   if(!ready){
-    if(!m.bound){p.arc=0;return}
-    p.arc=Math.max(-arcGoal,Math.min(arcGoal,p.arc+step*m.h/(m.r*m.r)))
-   }
+  // Only an unfinished orbit can lose progress.
+  if(capture&&!ready){
+   if(m.r>arrival||!m.bound){p.arc=0;return}
+   p.arc=Math.max(-arcGoal,Math.min(arcGoal,p.arc+step*m.h/(m.r*m.r)))
   }
   if(!unlocked(p))return
   if(!exit||(ready?gateContact(x0,y0,t0,p,previous):gateContact(p.x,p.y,p.t,p)))p.end='win'
  }
  start() // Validate the initial state before exposing this simulation.
- return {start,advance,coastToBurn,impulse,bodies,pos,gate,gateWidth,gateRadius,gateRate,
+ return {start,restoreCheckpoint,advance,coastToBurn,impulse,bodies,pos,gate,gateWidth,gateRadius,gateRate,
   playerRadius,gateContact,exhaustSpeed,approachDistance,localMotion,tapKick,unlocked,
   targetIndex,assistIndex,arrival,arcGoal,zones}
 }

@@ -42,7 +42,7 @@ Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The 
 Choose `target` by ID and set `approach` to the radius where approach guidance begins. Include capture, gate or both. Add an assist if desired.
 
 - `assist: {body:'vela', radius:46, work:10}` measures work per unit mass done by that source inside the radius. The threshold is evaluated on leaving. Use `cumulative:true` to sum passes or `optional:true` to track the assist without locking the destination.
-- `capture: {radius:51, degrees:90}` requires a continuous bound orbit covering the specified angle. The estimated periapsis must clear the surface and apoapsis must fit inside both the capture radius and the full-strength gravity region. After completion, leaving the capture radius resets progress. With no gate, capture wins.
+- `capture: {radius:51, degrees:90}` requires a continuous bound orbit covering the specified angle. The estimated periapsis must clear the surface and apoapsis must fit inside both the capture radius and the full-strength gravity region. Leaving the capture radius resets an unfinished orbit. Once opened, the gate stays open through departures, course changes, undo and retry until a fresh level start. With no gate, capture wins.
 - `gate: {radius:30, width:5, phase:0.7, direction:-1}` places an exit on a prescribed orbit around the target. Width is the contact radius. Swept contact wins once the other requirements are met. Without capture, set approach at least as large as gate radius plus width plus player radius.
 
 These are the available objective types. Add new mechanics to the shared simulation before using them in descriptions. A valid description alone does not guarantee a solvable mission.

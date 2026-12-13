@@ -59,7 +59,34 @@ advance(corrected)
 assert.equal(corrected.arc,Math.PI/2)
 const escape={...corrected,x:outer.x+52}
 advance(escape)
-assert.ok(!escape.arc&&!escape.end)
+assert.ok(first.unlocked(escape)&&!escape.end)
+
+// Complete the last fraction of a real capture, leave the entire field,
+// then cross the moving gate without establishing a second orbit.
+for(const description of levels){
+ const sim=createSimulation(description)
+ const initial=sim.start(),host=sim.pos(sim.bodies[sim.targetIndex],0,initial)
+ const radius=25,speed=Math.sqrt(sim.bodies[sim.targetIndex].mu/radius)
+ const p={...initial,assist:true,arc:sim.arcGoal-.0001,
+  x:host.x-radius,y:host.y,vx:host.vx,vy:host.vy-speed}
+ const interrupted={...p,x:host.x+sim.approachDistance+5}
+ sim.advance(interrupted)
+ assert.equal(interrupted.arc,0)
+ sim.advance(p)
+ assert.ok(sim.unlocked(p)&&!p.end)
+ assert.ok(!sim.unlocked(initial))
+ p.x=host.x+sim.approachDistance+5
+ sim.coastToBurn(p,.5)
+ assert.ok(sim.unlocked(p)&&!p.end)
+ const retry=sim.restoreCheckpoint(initial,p)
+ assert.ok(sim.unlocked(retry)&&!sim.unlocked(initial))
+ sim.advance(retry)
+ assert.ok(sim.unlocked(retry))
+ Object.assign(p,sim.gate(p.t,p))
+ sim.advance(p)
+ assert.equal(p.end,'win')
+ assert.ok(!sim.unlocked(sim.start()))
+}
 const bypass={...fresh,assist:false,arc:0}
 assert.notEqual(coast(bypass,8).end,'win')
 

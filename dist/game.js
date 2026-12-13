@@ -58,7 +58,7 @@ function reset(){
  setPlan(false);home();rate=1;updateRates()
 }
 function restore(){
- player={...checkpoint};particles=[];ending=null;carry=0
+ player=sim.restoreCheckpoint(checkpoint,player);particles=[];ending=null;carry=0
  setPlan(true);home()
 }
 function update(){
