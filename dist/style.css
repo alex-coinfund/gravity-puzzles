@@ -45,7 +45,6 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;strok
 #ticks{position:absolute;inset:0;pointer-events:none;mask-image:linear-gradient(90deg,transparent,black 25% 75%,transparent);background:repeating-linear-gradient(90deg,#c1d9e770 0 1px,transparent 1px 9px) center/45px 10px repeat-x,repeating-linear-gradient(90deg,#bdd9eaab 0 1px,transparent 1px 45px) center/45px 21px repeat-x}
 #wheel:after{content:'';position:absolute;left:50%;top:8px;width:2px;height:28px;background:var(--a);box-shadow:0 0 9px #97ffdc80;border-radius:2px}
 #gesture{text-align:center;color:#b7c5d6;font-size:12px;line-height:15px;pointer-events:none}
-#exact{width:100%;font-size:18px;background:#172b3b;border:1px solid var(--line);border-radius:8px;padding:10px;color:white}
 @media(max-width:370px){.choices{grid-template-columns:40px repeat(3,minmax(0,1fr)) 48px}.choices span{font-size:11px}}
 dialog{width:min(390px,92vw);border-radius:24px;color:inherit;padding:24px;max-height:90dvh;touch-action:pan-y}
 dialog::backdrop{background:#02060f99}dialog p,details{line-height:1.55;color:#c8d6e7}dialog button{width:100%;margin-top:20px}summary{cursor:pointer;color:var(--a)}
@@ -63,4 +62,12 @@ header:before{content:'';position:fixed;inset:-70px -12px -18px;z-index:-1;backg
 @media(orientation:landscape) and (max-height:570px){
  header{left:max(12px,env(safe-area-inset-left))}
  main{right:max(10px,env(safe-area-inset-right))}
+}
+#three:before{background:#e5b3ff}
+.route{gap:7px}.route i{width:14px}
+#arrival{font-size:13px;color:var(--a);background:var(--panel);padding:0 12px}
+#arrival[hidden]{display:none}
+@media(max-width:375px),(max-height:570px){
+ .route{gap:5px;font-size:12px}.route i{width:9px}
+ .hud{gap:3px}#arrival{padding:0 7px}
 }

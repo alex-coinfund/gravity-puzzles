@@ -98,3 +98,35 @@ for(let j=0;j<90;j++){
  }
  sc.rotate(-a)
 }
+
+function drawGate(t,s,launch){
+ const g=screen(gate(t)),l=targets[3],open=Math.abs(launch.arc)>=Math.PI/2
+ const radius=Math.max(5,gateWidth*s),violet='#dfaaff'
+ circle(l.x,l.y,gateRadius*s,violet+'65',1,[1,4])
+ ctx.save()
+ ctx.translate(g.x,g.y)
+ ctx.rotate(gateRate*t+rotation)
+ glow(ctx,0,0,radius*2.7,violet+(open?'88':'50'))
+ ctx.shadowBlur=8;ctx.shadowColor=violet
+ for(let i=0;i<3;i++){
+  ctx.rotate(TAU/3)
+  ctx.strokeStyle=open?'#fff2ff':violet
+  ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,radius,.21,TAU/3-.21);ctx.stroke()
+ }
+ if(!open)dot(ctx,0,0,1.8,violet)
+ ctx.restore()
+ if(focus===3){
+  ctx.save()
+  ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.fillStyle=violet
+  ctx.fillText('EXIT',g.x,g.y+(g.y>l.y?radius+15:-radius-7))
+  ctx.restore()
+ }
+ const meet=prediction.gateMeet
+ if(meet){
+  const f=screen(meet)
+  ctx.globalAlpha=visibility(meet.t)
+  circle(f.x,f.y,radius,violet,1.4,[3,3])
+  line([f,screen(meet.at)],violet,.9,[2,4])
+  ctx.globalAlpha=1
+ }
+}

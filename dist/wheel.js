@@ -50,23 +50,7 @@ function readout(){
  }
  wheel.setAttribute('aria-valuenow',params[active].toFixed(3))
 }
-function exact(){
- const f=fields[active],key=active
- modal(f.label+' · '+f.unit,'<p>Enter a value between 0 and '+Number(f.max.toFixed(5))+'.</p><input id="exact" inputmode="decimal" aria-label="'+f.label+'"><button id="discard">Cancel</button>','Apply',()=>{
-  const text=$('exact').value.trim().replace(',','.')
-  if(text&&Number.isFinite(+text)){target(key,+text);hint()}
- })
- const input=$('exact')
- input.value=Number(goal[key].toFixed(6));input.focus();input.select()
- input.onkeydown=e=>{if(e.key==='Enter')$('close').click()}
- $('discard').onclick=()=>$('modal').close()
- $('modal').oncancel=null
-}
-for(const button of choices)button.onclick=()=>{
- const key=button.dataset.field
- if(active===key)exact()
- else choose(key)
-}
+for(const button of choices)button.onclick=()=>choose(button.dataset.field)
 // Perturb the chosen variable and measure screen displacement at matching
 // flight times. Comparing end points alone fails when one flight hits a body.
 function sensitivity(){
@@ -140,7 +124,6 @@ wheel.onlostpointercapture=wheel.onpointercancel=wheel.onpointerup=e=>{
  if(scrub?.id===e.pointerId){scrub=null;hint()}
 }
 wheel.onkeydown=e=>{
- if(e.key==='Enter'){exact();return}
  if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
  e.preventDefault()
  target(active,goal[active]+(e.shiftKey ? .1 : .001)*(['ArrowLeft','ArrowDown'].includes(e.key)?-1:1))
