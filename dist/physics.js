@@ -7,7 +7,7 @@ function createSimulation(description){
   if(!ok)throw new Error((description.title||'System')+' — '+reason)
  }
  check(craft?.start&&mission&&Array.isArray(description.bodies),'Expected player start, bodies and mission')
- const {assist,capture,gate:exit}=mission
+ const {assist,capture,gate:exit,escape}=mission
  const positive=x=>Number.isFinite(x)&&x>0
  const vector=p=>p&&[p.x,p.y,p.vx,p.vy].every(Number.isFinite)
  check(positive(limit)&&[craft.radius,craft.dryMass,craft.fuelMass,craft.exhaustSpeed].every(positive),'Invalid boundary or player mass, radius or exhaust speed')
@@ -71,10 +71,11 @@ function createSimulation(description){
  const assistIndex=assist?index(assist.body):-1
  const approachDistance=mission.approach
  const gateRadius=exit?.radius,gateWidth=exit?.width
- const arrival=capture?.radius??gateRadius+gateWidth+playerRadius
+ const arrival=escape?.radius??capture?.radius??gateRadius+gateWidth+playerRadius
  const arcGoal=(capture?.degrees??0)*Math.PI/180
  const pull=incoming.find(edge=>edge.source===target)
- check((capture||exit)&&positive(approachDistance)&&approachDistance>=arrival,'Invalid approach or missing destination objective')
+ if(escape)check(!capture&&!exit&&positive(arrival)&&arrival<limit&&pull&&pull.range===undefined&&target.mu>0,'Invalid escape objective')
+ else check((capture||exit)&&positive(approachDistance)&&approachDistance>=arrival,'Invalid approach or missing destination objective')
  if(assist)check(assistIndex!==targetIndex&&positive(assist.radius)&&Number.isFinite(assist.work)&&incoming.some(e=>e.source===bodies[assistIndex]),'Invalid assist')
  if(capture){
   const reach=pull?.range===undefined?Infinity:pull.range-pull.fade
@@ -82,7 +83,38 @@ function createSimulation(description){
  }
  if(exit)check(positive(gateWidth)&&positive(gateRadius)&&gateRadius>target.size&&Number.isFinite(exit.phase??0)&&Math.abs(exit.direction??1)===1,'Invalid gate')
  const gateRate=exit?(exit.direction??1)*Math.sqrt(target.mu/gateRadius**3):0
- const zones=assist?[assistIndex,targetIndex]:[targetIndex]
+ const zones=[...(assist?[assistIndex]:[]),...(escape?[]:[targetIndex])]
+ const initialFuel=craft.initialFuel??100
+ check(Number.isFinite(initialFuel)&&initialFuel>=0&&initialFuel<=100,'Invalid starting fuel')
+ const pickups=(description.fuel||[]).map(({body,radius,phase=0,direction=1,width,amount},i)=>{
+  const host=bodies[index(body)]
+  check(positive(radius)&&radius>host.size&&positive(width)&&positive(amount)&&Number.isFinite(phase)&&Math.abs(direction)===1,'Invalid pickup around '+body)
+  return {host,i,radius,phase,width,amount,w:direction*Math.sqrt(host.mu/radius**3)}
+ })
+ function fuelPosition(item,p){
+  const host=pos(item.host,p.t,p),a=item.phase+item.w*p.t
+  return {x:host.x+item.radius*Math.cos(a),y:host.y+item.radius*Math.sin(a),t:p.t,moving:p.moving}
+ }
+ function collect(p,x0,y0,t0,previous){
+  for(const item of pickups){
+   if(p.collected[item.i])continue
+   const a=fuelPosition(item,{t:t0,moving:previous}),b=fuelPosition(item,p)
+   if(!contact(x0-a.x,y0-a.y,p.x-b.x,p.y-b.y,item.width+playerRadius))continue
+   const amount=Math.min(100-p.fuel,item.amount)
+   if(!amount)continue
+   p.fuel+=amount
+   // Copy on collection so previews cannot consume live fuel.
+   p.collected=p.collected.slice()
+   p.collected[item.i]={...b,amount}
+   p.lastPickup=p.collected[item.i]
+  }
+ }
+ function escapeStatus(p){
+  const host=pos(target,p.t,p),x=p.x-host.x,y=p.y-host.y
+  const vx=p.vx-host.vx,vy=p.vy-host.vy,r=Math.hypot(x,y)
+  const margin=Math.hypot(vx,vy)-Math.sqrt(2*target.mu*pull.strength/r)
+  return {r,margin,outward:x*vx+y*vy>0}
+ }
 
  // Prescribed circles can be nested, even around freely moving parents.
  function pos(b,t,state){
@@ -109,7 +141,7 @@ function createSimulation(description){
    v={x:origin.x+radius*x,y:origin.y+radius*y,vx:origin.vx-speed*y,vy:origin.vy+speed*x}
   }
   check(vector(v),'Invalid player start')
-  return {...v,moving,t:0,fuel:100,assist:false,inside:false,arc:0,approach:false,end:''}
+  return {...v,moving,t:0,fuel:initialFuel,collected:[],assist:false,inside:false,arc:0,approach:false,end:''}
  }
  const mass=p=>craft.dryMass+craft.fuelMass*p.fuel/100
  function impulse(p,heading,fuel){
@@ -176,8 +208,14 @@ function createSimulation(description){
   for(const b of free)kick(p.moving[b.slot],b.incoming,p,step,m)
   drift(p,h);p.t+=h
   for(const v of p.moving)drift(v,h)
-  if(!assist||assist.optional||p.assist)checkDestination(p,step,x0,y0,t0,previous)
-  if(p.x*p.x+p.y*p.y>limit**2)p.end='lost'
+  if(pickups.length)collect(p,x0,y0,t0,previous)
+  if(!assist||assist.optional||p.assist){
+   if(escape){
+    const status=escapeStatus(p)
+    if(status.r>=arrival&&status.outward&&status.margin>=0)p.end='win'
+   }else checkDestination(p,step,x0,y0,t0,previous)
+  }
+  if(!p.end&&p.x*p.x+p.y*p.y>limit**2)p.end='lost'
  }
  function coastToBurn(p,seconds,track){
   const count=Math.floor(seconds/dt)
@@ -190,10 +228,21 @@ function createSimulation(description){
  }
  function trackAssist(p,d,work){
   if(d<assist.radius){
-   if(!p.inside){p.inside=true;p.work=0}
+   if(!p.inside){p.inside=true;p.work=0;p.captured=false}
+   if(assist.flyby){
+    // A closed orbit inside the assist zone disqualifies this pass.
+    const host=bodies[assistIndex],b=pos(host,p.t,p)
+    const vx=p.vx-b.vx,vy=p.vy-b.vy
+    const mu=host.mu*incoming.find(e=>e.source===host).strength
+    const energy=(vx*vx+vy*vy)/2-mu/d
+    const h=(p.x-b.x)*vy-(p.y-b.y)*vx
+    const e=Math.sqrt(Math.max(0,1+2*energy*h*h/mu**2))
+    if(energy<0&&-mu*(1+e)/(2*energy)<assist.radius)p.captured=true
+   }
    p.work+=work
   }else if(p.inside){
    p.inside=false
+   if(p.captured)return
    p.gain=(assist.cumulative?p.gain||0:0)+p.work
    if(p.gain>assist.work&&!p.assist){p.assist=true;p.assistAt=p.t}
   }
@@ -216,9 +265,12 @@ function createSimulation(description){
  // Sweep relative motion, including rim contact between simulation ticks.
  function gateContact(x0,y0,t0,p,moving=p.moving){
   const a=gate(t0,{moving}),b=gate(p.t,p)
-  const x=x0-a.x,y=y0-a.y,u=p.x-b.x-x,v=p.y-b.y-y
+  return contact(x0-a.x,y0-a.y,p.x-b.x,p.y-b.y,gateWidth+playerRadius)
+ }
+ function contact(x,y,endX,endY,radius){
+  const u=endX-x,v=endY-y
   const t=Math.max(0,Math.min(1,-(x*u+y*v)/(u*u+v*v||1)))
-  return Math.hypot(x+t*u,y+t*v)<=gateWidth+playerRadius+1e-9
+  return Math.hypot(x+t*u,y+t*v)<=radius+1e-9
  }
  function unlocked(p){
   return (!assist||assist.optional||p.assist)&&Math.abs(p.arc)>=arcGoal
@@ -241,7 +293,7 @@ function createSimulation(description){
   if(!exit||(ready?gateContact(x0,y0,t0,p,previous):gateContact(p.x,p.y,p.t,p)))p.end='win'
  }
  start() // Validate the initial state before exposing this simulation.
- return {start,restoreCheckpoint,advance,coastToBurn,impulse,bodies,pos,gate,gateWidth,gateRadius,gateRate,
+ return {start,pickups,fuelPosition,escapeStatus,restoreCheckpoint,advance,coastToBurn,impulse,bodies,pos,gate,gateWidth,gateRadius,gateRate,
   playerRadius,gateContact,exhaustSpeed,approachDistance,localMotion,tapKick,unlocked,
   targetIndex,assistIndex,arrival,arcGoal,zones}
 }

@@ -37,13 +37,19 @@ Omit a source to ignore it completely. Strength defaults to 1, range to unlimite
 
 Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The fuel gauge measures percentage of the initial fuel mass. A burn uses the rocket equation. The player can start with the same four coordinates as a free body or with `start: {around:'planet', radius:20, phase:0, direction:-1}`. This initializes a circular velocity relative to the parent using the player's gravity link. Other active sources can perturb it immediately.
 
+## Fuel pickups
+
+Set optional `player.initialFuel` to a percentage from 0 to 100. It defaults to 100. Add a top-level `fuel` array with one entry per pickup, for example `{body:"nara", radius:16, phase:0.14, width:4, amount:40}`. Each follows a circular orbit around its named body. Use direction −1 for reverse motion. Width is the contact radius. Amount is a percentage of tank capacity. Each pickup is consumed once and capped at a full tank. An uncommitted prediction keeps its own copy of this history.
+
 ## Mission
 
-Choose `target` by ID and set `approach` to the radius where approach guidance begins. Include capture, gate or both. Add an assist if desired.
+Choose `target` by ID and set `approach` to the radius where approach guidance begins. Include capture, gate or both. For stellar escape, use the escape objective below instead. Add an assist if desired.
 
 - `assist: {body:'vela', radius:46, work:10}` measures work per unit mass done by that source inside the radius. The threshold is evaluated on leaving. Use `cumulative:true` to sum passes or `optional:true` to track the assist without locking the destination.
 - `capture: {radius:51, degrees:90}` requires a continuous bound orbit covering the specified angle. The estimated periapsis must clear the surface and apoapsis must fit inside both the capture radius and the full-strength gravity region. Leaving the capture radius resets an unfinished orbit. Once opened, the gate stays open through departures, course changes, undo and retry until a fresh level start. With no gate, capture wins.
 - `gate: {radius:30, width:5, phase:0.7, direction:-1}` places an exit on a prescribed orbit around the target. Width is the contact radius. Swept contact wins once the other requirements are met. Without capture, set approach at least as large as gate radius plus width plus player radius.
+
+- For an escape mission set `target` to the star and use `escape: {radius:335}`. Place the radius outside the planetary fields and inside the system limit. The player must be outbound beyond this radius with nonnegative orbital energy relative to the star. Use an unlimited gravity link from the star. The optional assist flag `flyby:true` disqualifies a pass if its estimated closed orbit fits inside the assist zone.
 
 These are the available objective types. Add new mechanics to the shared simulation before using them in descriptions. A valid description alone does not guarantee a solvable mission.
 

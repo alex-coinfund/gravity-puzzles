@@ -60,5 +60,39 @@ const levels = [
       'Start with 70% fuel and 234°. Adjust Wait until the closest Lyra radius is near 26. Save fuel to brake.',
       'Example · Wait 3 s, aim 234°, fuel 70%. Brake at T + 63.5 s with 14° and 20%.'
     ]
+  },
+  {
+    title:'Breakaway',
+    limit:620, previewSeconds:40,
+    framing:[{x:-235,y:-300},{x:340,y:300}],
+    bodies:[
+      {id:'sol', name:'Sol', skin:'star', mu:100000, size:28},
+      {id:'nara', name:'Nara', skin:'rock', mu:4600, size:5.5, orbit:{parent:'sol', radius:100}},
+      {id:'vela', name:'Vela', skin:'gas', mu:2400, size:13, orbit:{parent:'sol', radius:240, phase:2.3}}
+    ],
+    player:{
+      radius:2, dryMass:155, fuelMass:100, initialFuel:0, exhaustSpeed:26,
+      start:{around:'nara', radius:16, phase:3.141592653589793, direction:-1},
+      gravity:[{from:'sol'}, {from:'nara',range:48,fade:4}, {from:'vela',range:64,fade:4}]
+    },
+    fuel:[
+      {body:'nara', radius:16, phase:0.14, width:4, amount:40},
+      {body:'vela', radius:35, phase:5.62, direction:-1, width:6, amount:32},
+      {body:'vela', radius:35, phase:2.4784, direction:-1, width:6, amount:32},
+    ],
+    mission:{
+      target:'sol', escape:{radius:335},
+      assist:{body:'vela', radius:64, work:25, flyby:true}
+    },
+    intro:[
+      'Coast around Nara to catch the gold fuel. In Plan burn, add Wait until you have fuel to spend.',
+      'Pass behind Vela for a boost. Catch gold on the way through. Stay on a flyby path.',
+      'Cross the outer circle moving outward at escape speed. A close pass can do it in one burn.'
+    ],
+    hints:[
+      'Gold diamonds on the predicted path show where you’ll pick up fuel. Switch to Vela to line up a pass.',
+      'Try burning just after T + 3 s. A wider pass leaves room to catch fuel for a final push.',
+      'Example from restart · Wait 3.2 s, aim 50°, fuel 40%. Near T + 17 s, burn 22% at 100°.'
+    ]
   }
 ]

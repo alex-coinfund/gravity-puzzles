@@ -35,7 +35,7 @@ const choices=['delay','heading','amount','combined'].map(field=>({
 }))
 const planner=vm.runInNewContext(fs.readFileSync(source+'/wheel.js','utf8')+`
  ;({wheel,params,goal,choose,readout,mode:()=>mode,active:()=>active})`,{
- H:844,player:{fuel:100},document:{querySelectorAll:()=>choices},
+ H:844,availableFuel:()=>100,player:{fuel:100},document:{querySelectorAll:()=>choices},
  $:()=>({setAttribute(){}}),clamp:(v,a,b)=>Math.max(a,Math.min(v,b))
 })
 const before=JSON.stringify(planner.goal)

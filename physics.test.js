@@ -63,7 +63,7 @@ assert.ok(first.unlocked(escape)&&!escape.end)
 
 // Complete the last fraction of a real capture, leave the entire field,
 // then cross the moving gate without establishing a second orbit.
-for(const description of levels){
+for(const description of levels.filter(l=>l.mission.capture&&l.mission.gate)){
  const sim=createSimulation(description)
  const initial=sim.start(),host=sim.pos(sim.bodies[sim.targetIndex],0,initial)
  const radius=25,speed=Math.sqrt(sim.bodies[sim.targetIndex].mu/radius)
@@ -227,3 +227,60 @@ const cycle=structuredClone(example)
 cycle.bodies[0].orbit.parent='moon'
 assert.throws(()=>createSimulation(cycle),/parent chain/)
 console.log('Passed: data-only systems, snapshot isolation, order independence, directed forces, fade, mass, gate-only and validation')
+
+// Breakaway. The initial coast is deterministic until fuel is acquired.
+{
+ const sim=createSimulation(levels[2])
+ const initial=sim.start()
+ assert.equal(initial.fuel,0)
+ assert.throws(()=>sim.impulse(initial,0,.01),/Invalid burn/)
+ const preview={...initial}
+ sim.coastToBurn(preview,1.30)
+ assert.equal(preview.fuel,0)
+ sim.advance(preview)
+ assert.equal(preview.fuel,40)
+ assert.equal(preview.collected[0].amount,40)
+ assert.equal(initial.collected.length,0)
+ assert.equal(initial.fuel,0)
+ const parked=sim.start()
+ sim.coastToBurn(parked,80)
+ assert.equal(parked.fuel,40)
+ assert.equal(parked.end,'')
+ function transfer(wait,aim){
+  const p=sim.start()
+  sim.coastToBurn(p,wait)
+  sim.impulse(p,aim,40)
+  sim.coastToBurn(p,17-wait)
+  assert.ok(p.assist&&!p.captured&&!p.inside&&p.gain>25)
+  return p
+ }
+ const wide=transfer(3.2,50)
+ assert.equal(wide.fuel,32)
+ const bound={...wide}
+ sim.coastToBurn(bound,5)
+ assert.ok(sim.escapeStatus(bound).r>335&&sim.escapeStatus(bound).margin<0&&!bound.end)
+ sim.impulse(wide,100,22)
+ sim.coastToBurn(wide,10)
+ assert.equal(wide.end,'win')
+ assert.ok(sim.escapeStatus(wide).margin>0&&sim.escapeStatus(wide).outward)
+ assert.equal(wide.fuel,10)
+ const close=transfer(3.3,60)
+ assert.equal(close.fuel,0)
+ sim.coastToBurn(close,10)
+ assert.equal(close.end,'win')
+ const noAssist={...close,end:'',assist:false}
+ sim.advance(noAssist)
+ assert.equal(noAssist.end,'')
+ const inward={...close,end:'',vx:-close.vx,vy:-close.vy}
+ sim.advance(inward)
+ assert.equal(inward.end,'')
+ const b=sim.bodies[sim.assistIndex],host=sim.pos(b,0,initial)
+ const orbit={...initial,x:host.x+25,y:host.y,vx:host.vx,vy:host.vy+Math.sqrt(b.mu/25)}
+ sim.advance(orbit)
+ assert.ok(orbit.captured)
+ orbit.x=host.x+68
+ orbit.work=1000
+ sim.advance(orbit)
+ assert.ok(!orbit.assist)
+ console.log('Breakaway: initial fuel, one-time pickups, isolated forecasts, two escape routes, bound crossing, inward crossing, no assist and closed orbit passed')
+}

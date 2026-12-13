@@ -201,7 +201,7 @@ function rodLength(){return Math.max(140,Math.min(mapArea.w,mapArea.h)*.9)}
 function bearing(pt){return Math.atan2(pt.x-mapArea.x,mapArea.y-pt.y)*180/Math.PI}
 function ejection(values){
  const angle=values.heading*Math.PI/180
- const length=rodLength()*values.amount/player.fuel
+ const length=rodLength()*Math.min(1,values.amount/(availableFuel()||1))
  return {x:-Math.sin(angle)*length,y:Math.cos(angle)*length}
 }
 function drawVector(q,r){
@@ -267,7 +267,7 @@ function drawInstrument(){
   }
  }else{
   const x=fuelX(),h=fuelHeight(),base=mapArea.y+h/2
-  const level=base-h*params.amount/player.fuel
+  const level=base-h*Math.min(1,params.amount/(availableFuel()||1))
   ctx.lineCap='round'
   line([{x,y:base},{x,y:base-h}],'#122338cd',7)
   line([{x,y:base},{x,y:base-h}],'#b0c9d38c',1)
@@ -277,7 +277,7 @@ function drawInstrument(){
    line([{x:x-5,y},{x:x-(i%10===0?17:9),y}],'#e1e9f28c',1)
   }
   ctx.fillStyle='#e3eef6'
-  ctx.fillText(+player.fuel.toFixed(1)+'%',x-6,base-h-13)
+  ctx.fillText(+availableFuel().toFixed(1)+'%',x-6,base-h-13)
   ctx.fillText('0%',x,base+13)
   glow(ctx,x,level,24,'#ffb17890')
   dot(ctx,x,level,7,'#162331')
@@ -285,4 +285,55 @@ function drawInstrument(){
   dot(ctx,x,level,3,amber)
  }
  ctx.restore()
+}
+
+function drawEscape(s){
+ const {x,y}=targets[targetIndex],r=mission.escape.radius*s
+ circle(x,y,r,'#c7aeff70',1,[4,7])
+ const status=sim.escapeStatus(prediction.launch)
+ if(prediction.launch.assist&&status.outward&&status.margin>=0)circle(x,y,r,mint+'66',1.5)
+}
+function drawFuel(launch,last,s){
+ const gold='#ffda78'
+ ctx.save()
+ const rings=new Set()
+ for(const item of sim.pickups){
+  const hit=last.collected[item.i]
+  if(hit&&!player.collected[item.i]&&!player.end){
+   const f=screen(hit)
+   ctx.globalAlpha=visibility(hit.t)
+   circle(f.x,f.y,9,gold,1,[2,3])
+   diamond(f.x,f.y,4,gold)
+   ctx.globalAlpha=1
+  }
+  if(launch.collected[item.i])continue
+  const host=targets[bodies.indexOf(item.host)]
+  const key=item.host.id+'/'+item.radius
+  if(!rings.has(key)){
+   circle(host.x,host.y,item.radius*s,gold+'55',.85)
+   rings.add(key)
+  }
+  const pt=screen(sim.fuelPosition(item,launch))
+  const r=Math.max(4.5,item.width*s)
+  glow(ctx,pt.x,pt.y,r*3.1,gold+'83')
+  diamond(pt.x,pt.y,r,'#fff2b3')
+  diamond(pt.x,pt.y,r*.55,'#eea73b')
+  dot(ctx,pt.x,pt.y,r*.3,'#fffbe6')
+ }
+ const hit=player.lastPickup
+ if(hit&&!planning&&player.t-hit.t<1.3){
+  const k=(player.t-hit.t)/1.3,q=screen(player)
+  ctx.globalAlpha=(1-k)**2
+  circle(q.x,q.y,9+25*k,gold,1.3)
+  for(let i=0;i<8;i++){
+   const a=TAU*i/8+k*.6,d=9+19*(1-k)
+   diamond(q.x+Math.cos(a)*d,q.y+Math.sin(a)*d,2,gold)
+  }
+ }
+ ctx.restore()
+}
+function diamond(x,y,r,color){
+ ctx.beginPath()
+ ctx.moveTo(x,y-r*1.25);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r*1.25);ctx.lineTo(x-r,y)
+ ctx.fillStyle=color;ctx.fill()
 }

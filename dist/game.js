@@ -7,11 +7,14 @@ let player,running=false,rate=1,planning=false,checkpoint=null
 let focus=-1,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],ending=null
 let chain=0,lastTap=-Infinity,extended=false
 let prediction,dirty=true,previous=performance.now(),carry=0,automatic=true
+function availableFuel(){
+ return planning&&prediction?.planning?prediction.launch.fuel:player.fuel
+}
 function preview(){
  let p={...player},coast=[]
  if(planning)sim.coastToBurn(p,params.delay,coast)
  const launch={...p}
- if(planning&&!p.end)sim.impulse(p,params.heading,params.amount)
+ if(planning&&!p.end&&params.amount<=p.fuel)sim.impulse(p,params.heading,params.amount)
  let captured=false,gateMeet=null
  const path=[],near=[]
  const seconds=p.approach?36:(current.previewSeconds??36)
@@ -68,7 +71,8 @@ function update(){
  const {launch,last,near}=prediction
  $('time').textContent='T + '+launch.t.toFixed(2)+' s'
  $('fuelText').textContent='Fuel  '+Number(player.fuel.toFixed(3))+'%'
- $('fill').style.width=(player.fuel-(planning?params.amount:0))+'%'
+ if(!player.fuel&&!player.t&&last.lastPickup)$('fuelText').textContent='Coast for fuel'
+ $('fill').style.width=Math.max(0,launch.fuel-(planning?params.amount:0))+'%'
  $('cost').style.width=(planning?params.amount:0)+'%'
  const destination=bodies[targetIndex].name,helper=bodies[assistIndex]?.name
  const gateOpen=sim.unlocked(player)
@@ -80,12 +84,23 @@ function update(){
   $('two').textContent=gateOpen?(mission.gate?'Gate open':'In orbit'):player.arc?'Orbit '+progress+'° / '+mission.capture.degrees+'°':(player.approach?'Brake at ':'Orbit ')+destination
  }
  if(helper)$('one').textContent=player.inside&&!player.assist?'Passing '+helper:helper+' assist'
- $('plan').disabled=player.fuel===0
+ if(mission.escape){
+  const first=sim.pickups[0]
+  $('one').textContent=first?first.host.name+' fuel':''
+  $('one').classList.toggle('done',!!player.collected[0])
+  $('two').textContent=player.inside?(player.captured?'Bound':'Flyby'):helper+' assist'
+  $('two').classList.toggle('done',player.assist)
+  const status=sim.escapeStatus(player)
+  $('three').textContent=player.assist&&status.margin<0?'Need '+(-status.margin).toFixed(1)+' Δv':'Escape'
+ }
+ $('plan').disabled=!player.fuel&&!sim.pickups.some(item=>!player.collected[item.i])
  if(planning){
   readout()
-  $('fire').disabled=!!launch.end||!goal.amount
+  $('fire').disabled=!!launch.end||!goal.amount||goal.amount>launch.fuel
   let msg
   if(launch.end)msg='Wait limit · '+(launch.t-player.t).toFixed(2)+' s'
+  else if(params.amount>launch.fuel)msg='Wait for fuel · '+(+launch.fuel.toFixed(2))+'% available'
+  else if(mission.escape)msg=escapeForecast(launch,last,near)
   else if(last.end==='win')msg=mission.gate?'Gate crossing · T + '+last.t.toFixed(2)+' s':'Orbit complete'
   else if(last.end&&last.end!=='lost')msg=last.end+' contact · T + '+last.t.toFixed(2)+' s'
   else if(prediction.captured&&mission.capture)msg='Orbit · Gate distance '+prediction.gateMeet.d.toFixed(1)
@@ -96,6 +111,22 @@ function update(){
   $('forecast').style.color=last.end==='win'||(prediction.captured&&mission.capture)||(!player.approach&&last.approach&&last.end!==destination)?'#9ff6db':'#f3c59a'
  }
  dirty=false
+}
+function escapeForecast(launch,last,near){
+ const next=last.collected.find((hit,i)=>hit&&!launch.collected[i])
+ if(!launch.fuel&&next)return 'Wait for fuel · +'+next.amount+'% at T + '+next.t.toFixed(2)+' s'
+ if(last.end==='win')return 'Escape · T + '+last.t.toFixed(2)+' s'
+ if(last.end&&last.end!=='lost')return last.end+' contact · T + '+last.t.toFixed(2)+' s'
+ const fuel=next?' · +'+next.amount+'% fuel':''
+ if(launch.fuel>player.fuel&&!params.amount)return (+launch.fuel.toFixed(2))+'% fuel at burn · Set aim and fuel'
+ if(last.assist){
+  const status=sim.escapeStatus(launch.assist?prediction.path[0]:last)
+  if(status.margin<0)return 'Assist · Need '+(-status.margin).toFixed(1)+' Δv'+fuel
+  return 'Assist · '+(status.outward?'Outbound':'Inbound')+fuel
+ }
+ if(last.captured)return 'Closed orbit · Aim for a flyby'
+ if(assistIndex<0)return 'Reach escape speed'
+ return bodies[assistIndex].name+' distance '+near[assistIndex].d.toFixed(1)+fuel
 }
 function burst(p,a,power=1){
  const size=Math.ceil(48+power*35)
@@ -120,6 +151,7 @@ function correct(pt,origin){
  const fuel=sim.tapKick(player,angle*180/Math.PI-90,chain)
  burst(player,angle-rotation,.35*fuel/.1)
  spent=(chain?spent:0)+fuel
+ $('spent').style.color=''
  $('spent').textContent='−'+(spent<.005?'<0.01':spent.toFixed(2))+'%'
  $('spent').style.opacity=1
  clearTimeout(costTimer)
@@ -129,7 +161,7 @@ function correct(pt,origin){
 $('fire').onclick=()=>{
  if(settling){Object.assign(params,goal);settling=false;dirty=true}
  if(dirty)update()
- if(prediction.launch.end||!params.amount)return
+ if(prediction.launch.end||!params.amount||params.amount>prediction.launch.fuel)return
  checkpoint={...player};extended=true;player={...prediction.launch}
  particles=[];burst(player,(params.heading+90)*Math.PI/180-rotation)
  sim.impulse(player,params.heading,params.amount)
@@ -203,6 +235,7 @@ function loadLevel(){
  sim=createSimulation(current)
  ;({bodies,targetIndex,assistIndex}=sim)
  mission=current.mission
+ document.querySelector('.route').classList.toggle('escape',!!mission.escape)
  tips=[...(current.intro||[]),...controlTips,...(current.hints||[])]
  $('title').textContent=current.title
  document.title=current.title+' · Orbit'
@@ -222,6 +255,11 @@ function loadLevel(){
  $('two').nextElementSibling.hidden=!mission.capture||!mission.gate
  $('three').hidden=!mission.gate
  $('three').textContent=mission.capture?'Exit':'Exit at '+bodies[targetIndex].name
+ if(mission.escape){
+  $('one').hidden=$('one').nextElementSibling.hidden=!sim.pickups.length
+  $('two').hidden=$('two').nextElementSibling.hidden=!mission.assist
+  $('three').hidden=false
+ }
  buildFrames()
  tool='';reset()
 }
@@ -278,10 +316,14 @@ function camera(){
  mapArea={x:right/2,y:top+h/2,w:right,h}
  let points=bodies.map(b=>relative({...sim.pos(b,launch.t,launch),t:launch.t,moving:launch.moving}))
  points.push(relative(launch))
- if(!launch.approach&&automatic)points.push(...(current.framing||[]))
+ if(!launch.approach&&automatic){
+  const scale=mission.escape?Math.min(1,h/430):1
+  for(const p of current.framing||[])points.push({x:p.x*scale,y:p.y*scale})
+ }
  if(automatic&&!bodies[targetIndex].dynamic)for(let i=1;i<=6;i++){
   const t=launch.t+i*4
-  points.push(relative({...sim.pos(bodies[targetIndex],t,launch),t}))
+  const subject=mission.escape&&assistIndex>=0?assistIndex:targetIndex
+  points.push(relative({...sim.pos(bodies[subject],t,launch),t}))
  }
  const xs=points.map(v=>v.x),ys=points.map(v=>v.y)
  let left=Math.min(...xs),up=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-up
@@ -364,6 +406,7 @@ function draw(){
    line(samples,'#bbd5ed52',1)
   }
  }
+ if(mission.escape)drawEscape(s)
  for(const i of sim.zones){
   const {x,y}=targets[i],r=(i===assistIndex?mission.assist.radius:sim.arrival)*s,col=i===assistIndex?amber:blue
   dot(ctx,x,y,r,col+'0d');circle(x,y,r,col+'77',1,[3,5])
@@ -387,6 +430,7 @@ function draw(){
   if(focus===i)circle(x,y,r+5,'#ffffffaa')
  })
  if(mission.gate)drawGate(t,s,launch)
+ if(sim.pickups.length)drawFuel(launch,last,s)
  ctx.save()
  ctx.globalCompositeOperation='lighter'
  for(const p of particles){
@@ -405,17 +449,23 @@ function draw(){
   if(launch.approach)glow(ctx,q.x,q.y,r*2.6,'#68ffde55')
   world('player',q.x,q.y,launch.approach?Math.max(1.5,sim.playerRadius*s):r,t)
   circle(q.x,q.y,r+3,'#9bffda44')
-  ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*(player.fuel-(planning?params.amount:0))/100-Math.PI/2);ctx.stroke()
+  ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*Math.max(0,launch.fuel-(planning?params.amount:0))/100-Math.PI/2);ctx.stroke()
  }
  ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.shadowColor='#020815';ctx.shadowBlur=5
  targets.forEach(({x,y,r},i)=>{
   let dy=bodies[i].skin==='rock'&&q.y>y?-r-11:r+18
   if(bodies[i].skin==='star')dy=-r-12
+  if(sim.pickups.length){
+   // Keep the label clear of both the orbiting fuel and the player.
+   const orbit=sim.pickups.find(item=>item.host===bodies[i]&&!launch.collected[item.i])
+   if(orbit)dy=Math.max(r+18,orbit.radius*s+18)
+   if(bodies[i].skin!=='star'&&Math.abs(q.x-x)<32&&Math.abs(q.y-y-dy)<20)dy=-dy
+  }
   if(i===targetIndex&&mission.gate){
    const exit=screen(sim.gate(t,launch))
    if(Math.abs(x-exit.x)<27&&Math.abs(y+dy-exit.y)<15)dy=-r-15
   }
-  if(Math.hypot(q.x-x,q.y-y-dy)<27)dy=dy<0?r+18:-r-12
+  if(!sim.pickups.length&&Math.hypot(q.x-x,q.y-y-dy)<27)dy=dy<0?r+18:-r-12
   if(bodies[i].skin==='rock'&&planning&&Math.abs(q.x-x)<18)return
   if(planning&&mode==='heading'){
    const dx=Math.abs(x-mapArea.x),dy0=Math.abs(y+dy-mapArea.y)
@@ -549,7 +599,7 @@ canvas.onpointermove=e=>{
    if(!params.amount)params.heading=wrap(angle)
    target('heading',angle)
   }
-  target('amount',length>1?length/limit*player.fuel:0)
+  target('amount',length>1?length/limit*availableFuel():0)
  }else if(drag.type==='heading'){
   const radius=dialRadius()
   if(drag.onDial){
@@ -559,7 +609,7 @@ canvas.onpointermove=e=>{
    }
   }else target('heading',goal.heading+(pt.x-last.x)*.1)
  }else if(drag.type==='amount'){
-  target('amount',goal.amount+(last.y-pt.y)*player.fuel/fuelHeight())
+  target('amount',goal.amount+(last.y-pt.y)*availableFuel()/fuelHeight())
  }
  drag.last=pt;dirty=true
 }
@@ -577,7 +627,7 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
  if(g.type==='heading'&&Math.abs(dist(g.first,mapArea)-dialRadius())<21){
   target('heading',bearing(g.first))
  }else if(g.type==='amount'&&Math.abs(g.first.x-fuelX())<23){
-  target('amount',player.fuel*(.5+(mapArea.y-g.first.y)/fuelHeight()))
+  target('amount',availableFuel()*(.5+(mapArea.y-g.first.y)/fuelHeight()))
  }else if(g.type==='flight'&&dist(g.first,g.origin)>2)correct(g.first,g.origin)
 }
 canvas.onlostpointercapture=e=>{if(pointers.has(e.pointerId))cancelGesture()}
@@ -587,8 +637,16 @@ function loop(now){
  approach(elapsed)
  if(running){
   carry+=elapsed*rate
+  const lastPickup=player.lastPickup
   while(carry>=dt&&!player.end){
    sim.advance(player);carry-=dt;dirty=true
+  }
+  if(player.lastPickup!==lastPickup){
+   $('spent').textContent='+'+(+player.lastPickup.amount.toFixed(2))+'%'
+   $('spent').style.color='#ffe297'
+   $('spent').style.opacity=1
+   clearTimeout(costTimer)
+   costTimer=setTimeout(()=>$('spent').style.opacity=0,1700)
   }
   if(player.end)finish()
  }

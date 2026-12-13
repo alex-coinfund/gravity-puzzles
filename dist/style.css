@@ -86,5 +86,9 @@ nav.eyebrow{display:flex;align-items:center;gap:4px;height:26px;margin-top:-3px}
 .eyebrow a[aria-current]{background:#e8bc8821;color:#ffdaa4;border-radius:20px}
 #actions #again.secondary{background:none;color:var(--a);border:1px solid var(--line)}
 .frames,nav.eyebrow{overflow-x:auto;scrollbar-width:none;touch-action:pan-x;pointer-events:auto}
-nav.eyebrow{max-width:min(49vw,230px)}
 nav.eyebrow a{flex-shrink:0}
+nav.eyebrow{max-width:min(100vw - 130px,230px);height:34px;margin-bottom:-6px}
+@media(max-width:350px){nav.eyebrow{gap:2px;letter-spacing:2px}nav.eyebrow a{width:37px}}
+.route.escape #one:before{background:#ffda78}
+.route.escape #two:before{background:#eda878}
+.route.escape .done:before{background:none!important}

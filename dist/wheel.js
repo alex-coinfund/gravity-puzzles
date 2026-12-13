@@ -4,7 +4,7 @@ const goal={...params}
 const fields={
  delay:{label:'Wait',unit:' s',scale:.035,max:12},
  heading:{label:'Aim',unit:'°',scale:.65,max:360},
- amount:{label:'Fuel',unit:'%',scale:.48,get max(){return player.fuel}}
+ amount:{label:'Fuel',unit:'%',scale:.48,get max(){return availableFuel()}}
 }
 const wheel=$('wheel'),choices=[...document.querySelectorAll('[data-field]')]
 let mode='delay',active='delay',scrub=null,tickOffset=0,settling=false
@@ -68,6 +68,7 @@ function sensitivity(){
  const p={...player}
  sim.coastToBurn(p,probe.delay)
  if(p.end)return 1
+ if(probe.amount<0||probe.amount>p.fuel)return 1
  sim.impulse(p,probe.heading,probe.amount)
  let travel=0
  for(let i=0;i<prediction.path.length&&!p.end;i++){
