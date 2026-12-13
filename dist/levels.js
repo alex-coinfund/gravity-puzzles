@@ -68,15 +68,15 @@ const levels = [
     bodies:[
       {id:'sol', name:'Sol', skin:'star', mu:100000, size:28},
       {id:'nara', name:'Nara', skin:'rock', mu:4600, size:5.5, orbit:{parent:'sol', radius:100}},
-      {id:'vela', name:'Vela', skin:'gas', mu:2400, size:13, orbit:{parent:'sol', radius:240, phase:2.3}}
+      {id:'vela', name:'Vela', skin:'gas', mu:2400, size:13, orbit:{parent:'sol', radius:240, phase:3.8}}
     ],
     player:{
-      radius:2, dryMass:155, fuelMass:100, initialFuel:0, exhaustSpeed:26,
+      radius:2, dryMass:155, fuelMass:100, initialFuel:5, exhaustSpeed:26,
       start:{around:'nara', radius:16, phase:3.141592653589793, direction:-1},
       gravity:[{from:'sol'}, {from:'nara',range:48,fade:4}, {from:'vela',range:64,fade:4}]
     },
     fuel:[
-      {body:'nara', radius:16, phase:0.14, width:4, amount:40},
+      {body:'nara', radius:25, phase:0.4, width:2.5, amount:40},
       {body:'vela', radius:35, phase:5.62, direction:-1, width:6, amount:32},
       {body:'vela', radius:35, phase:2.4784, direction:-1, width:6, amount:32},
     ],
@@ -85,14 +85,15 @@ const levels = [
       assist:{body:'vela', radius:64, work:25, flyby:true}
     },
     intro:[
-      'Coast around Nara to catch the gold fuel. In Plan burn, add Wait until you have fuel to spend.',
+      'Use your 5% reserve to raise your orbit and intercept the gold fuel around Nara.',
       'Pass behind Vela for a boost. Catch gold on the way through. Stay on a flyby path.',
-      'Cross the outer circle moving outward at escape speed. A close pass can do it in one burn.'
+      'Cross the outer circle moving outward at escape speed. A close pass can save the final burn.'
     ],
     hints:[
       'Gold diamonds on the predicted path show where you’ll pick up fuel. Switch to Vela to line up a pass.',
-      'Try burning just after T + 3 s. A wider pass leaves room to catch fuel for a final push.',
-      'Example from restart · Wait 3.2 s, aim 50°, fuel 40%. Near T + 17 s, burn 22% at 100°.'
+      'Switch to Nara. Burn along your motion near your closest approach to lift the far side of your orbit.',
+      'Example from restart · Wait 2.5 s, aim 135°, burn 5%. Coast to collect or plan through the pickup.',
+      'From T + 7.8 s, burn 40% at 175°. Near T + 21 s, burn 20% at 200°.'
     ]
   }
 ]

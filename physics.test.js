@@ -228,43 +228,50 @@ cycle.bodies[0].orbit.parent='moon'
 assert.throws(()=>createSimulation(cycle),/parent chain/)
 console.log('Passed: data-only systems, snapshot isolation, order independence, directed forces, fade, mass, gate-only and validation')
 
-// Breakaway. The initial coast is deterministic until fuel is acquired.
+// Breakaway. Passive flight must never intercept the inner fuel.
 {
  const sim=createSimulation(levels[2])
  const initial=sim.start()
- assert.equal(initial.fuel,0)
- assert.throws(()=>sim.impulse(initial,0,.01),/Invalid burn/)
- const preview={...initial}
- sim.coastToBurn(preview,1.30)
- assert.equal(preview.fuel,0)
- sim.advance(preview)
+ assert.equal(initial.fuel,5)
+ const parked=sim.start(),item=sim.pickups[0]
+ for(let i=0;i<50000;i++){
+  sim.advance(parked)
+  const host=sim.pos(item.host,parked.t,parked)
+  assert.ok(Math.hypot(parked.x-host.x,parked.y-host.y)+sim.playerRadius+item.width<item.radius)
+ }
+ assert.equal(parked.fuel,5)
+ assert.equal(parked.collected.length,0)
+ assert.equal(parked.end,'')
+ const departure={...initial}
+ sim.coastToBurn(departure,2.5)
+ sim.impulse(departure,135,5)
+ assert.equal(departure.fuel,0)
+ const preview={...departure}
+ sim.coastToBurn(preview,3)
  assert.equal(preview.fuel,40)
  assert.equal(preview.collected[0].amount,40)
- assert.equal(initial.collected.length,0)
- assert.equal(initial.fuel,0)
- const parked=sim.start()
- sim.coastToBurn(parked,80)
- assert.equal(parked.fuel,40)
- assert.equal(parked.end,'')
- function transfer(wait,aim){
-  const p=sim.start()
+ assert.equal(departure.collected.length,0)
+ assert.equal(initial.fuel,5)
+ function transfer(wait,aim,flight){
+  const p={...departure}
   sim.coastToBurn(p,wait)
+  assert.equal(p.fuel,40)
   sim.impulse(p,aim,40)
-  sim.coastToBurn(p,17-wait)
+  sim.coastToBurn(p,flight)
   assert.ok(p.assist&&!p.captured&&!p.inside&&p.gain>25)
   return p
  }
- const wide=transfer(3.2,50)
+ const wide=transfer(5.3,175,13.2)
  assert.equal(wide.fuel,32)
  const bound={...wide}
  sim.coastToBurn(bound,5)
  assert.ok(sim.escapeStatus(bound).r>335&&sim.escapeStatus(bound).margin<0&&!bound.end)
- sim.impulse(wide,100,22)
+ sim.impulse(wide,200,20)
  sim.coastToBurn(wide,10)
  assert.equal(wide.end,'win')
  assert.ok(sim.escapeStatus(wide).margin>0&&sim.escapeStatus(wide).outward)
- assert.equal(wide.fuel,10)
- const close=transfer(3.3,60)
+ assert.equal(wide.fuel,12)
+ const close=transfer(4.9,185,16)
  assert.equal(close.fuel,0)
  sim.coastToBurn(close,10)
  assert.equal(close.end,'win')

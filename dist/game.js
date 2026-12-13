@@ -17,7 +17,8 @@ function preview(){
  if(planning&&!p.end&&params.amount<=p.fuel)sim.impulse(p,params.heading,params.amount)
  let captured=false,gateMeet=null
  const path=[],near=[]
- const seconds=p.approach?36:(current.previewSeconds??36)
+ const seekingFuel=sim.pickups.length&&!launch.collected[0]
+ const seconds=seekingFuel?12:p.approach?36:(current.previewSeconds??36)
  const horizon=planning||extended||p.assist?Math.ceil(seconds/dt):350
  for(let i=0;i<=horizon;i++){
   if(i%4===0||p.end){
@@ -108,12 +109,18 @@ function update(){
   else if(helper&&!last.assist&&!last.approach)msg=helper+' distance '+near[assistIndex].d.toFixed(1)
   else msg=(last.assist?helper+' assist · ':'')+destination+' distance '+Math.round(near[targetIndex].d)
   $('forecast').textContent=msg
-  $('forecast').style.color=last.end==='win'||(prediction.captured&&mission.capture)||(!player.approach&&last.approach&&last.end!==destination)?'#9ff6db':'#f3c59a'
+  $('forecast').style.color=last.end==='win'||(!launch.collected[0]&&last.collected[0])||(prediction.captured&&mission.capture)||(!player.approach&&last.approach&&last.end!==destination)?'#9ff6db':'#f3c59a'
  }
  dirty=false
 }
 function escapeForecast(launch,last,near){
  const next=last.collected.find((hit,i)=>hit&&!launch.collected[i])
+ if(sim.pickups.length&&!launch.collected[0]){
+  const name=sim.pickups[0].host.name
+  const hit=last.collected[0]
+  if(hit)return name+' fuel · +'+hit.amount+'% at T + '+hit.t.toFixed(2)+' s'
+  if(!last.end)return 'Raise your orbit to catch '+name+' fuel'
+ }
  if(!launch.fuel&&next)return 'Wait for fuel · +'+next.amount+'% at T + '+next.t.toFixed(2)+' s'
  if(last.end==='win')return 'Escape · T + '+last.t.toFixed(2)+' s'
  if(last.end&&last.end!=='lost')return last.end+' contact · T + '+last.t.toFixed(2)+' s'
