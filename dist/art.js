@@ -115,18 +115,72 @@ function drawGate(t,s,launch){
  }
  if(!open)dot(ctx,0,0,1.8,violet)
  ctx.restore()
- if(focus===3){
+ if(focus===3&&player.end!=='win'){
   ctx.save()
   ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.fillStyle=violet
   ctx.fillText('EXIT',g.x,g.y+(g.y>l.y?radius+15:-radius-7))
   ctx.restore()
  }
  const meet=prediction.gateMeet
- if(meet){
+ if(meet&&!player.end){
   const f=screen(meet)
   ctx.globalAlpha=visibility(meet.t)
   circle(f.x,f.y,radius,violet,1.4,[3,3])
   line([f,screen(meet.at)],violet,.9,[2,4])
   ctx.globalAlpha=1
  }
+}
+
+// Stable seeds keep the trajectories independent of frame rate.
+const dustSeed=randomSource(813)
+const dust=Array.from({length:126},()=>[dustSeed(),dustSeed(),dustSeed()])
+function drawEnding(q,r,time){
+ const win=player.end==='win',lost=player.end==='lost'
+ const center=win?screen(gate(player.t)):q
+ const u=Math.min(time/.55,1),ease=u*u*(3-2*u)
+ const fade=Math.max(0,1-time/3)
+ ctx.save()
+ ctx.translate(center.x,center.y)
+ if(u<1)world(4,(q.x-center.x)*(1-ease),(q.y-center.y)*(1-ease),r*(1-ease),player.t)
+ ctx.globalCompositeOperation='lighter'
+ if(win){
+  const pulse=Math.sin(Math.PI*Math.min(1,time/2.5))**2
+  glow(ctx,0,0,36+80*pulse,'#9860ff59')
+  glow(ctx,0,0,12+32*pulse,'#83ffe78c')
+  for(const offset of [0,.38,.76]){
+   const k=clamp((time-offset)/2.1,0,1)
+   ctx.globalAlpha=Math.sin(Math.PI*k)*(1-k)
+   circle(0,0,7+125*(1-(1-k)**2),offset?'#c198ff':'#8dffdb',1.45)
+  }
+  ctx.globalAlpha=1
+  for(const [a,b,c] of dust){
+   const k=clamp((time-.35*b)/2.45,0,1)
+   const d=(42+80*b)*Math.sqrt(k),angle=TAU*a+2.7*k
+   ctx.globalAlpha=Math.sin(Math.PI*k)**2
+   dot(ctx,Math.cos(angle)*d,Math.sin(angle)*d,.6+c,c>.5?mint:'#ebc6ff')
+  }
+ }else{
+  const body=targets[bodies.findIndex(b=>b.name===player.end)]
+  const normal=lost?rotate(player.vx,player.vy):{x:q.x-body.x,y:q.y-body.y}
+  ctx.rotate(Math.atan2(normal.y,normal.x))
+  if(lost){
+   ctx.globalAlpha=fade
+   glow(ctx,130*time,0,29,'#7acaff55')
+  }else{
+   ctx.globalAlpha=fade**4
+   glow(ctx,0,0,44+time*24,'#ff9944aa')
+   glow(ctx,0,0,16,'#ffedccff')
+  }
+  for(const [a,b,c] of dust){
+   const k=Math.min(1,time/(1.1+b*1.8))
+   const d=(lost?240:95)*(.12+c)*k
+   const theta=(a-.5)*(lost ? .28 : 2.9)
+   const x=d*Math.cos(theta)-(lost?0:68*k*k),y=d*Math.sin(theta)
+   ctx.globalAlpha=(1-k)**2*(lost ? .42 : .86)
+   const color=lost?'#b4e6ff':c>.5?'#ffc478':'#ff7744'
+   if(lost)line([{x,y},{x:x+29*k,y}],color,1)
+   else dot(ctx,x,y,.6+1.4*c,color)
+  }
+ }
+ ctx.restore()
 }

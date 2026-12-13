@@ -33,11 +33,20 @@
 <div id="dock">
 <div id="normal">
 <div class="row status"><div class="fuel"><span id="fuelText"></span><div class="track"><div id="fill"></div><div id="cost"></div></div></div><div id="time"></div></div>
-<div class="row">
+<div class="row" id="playback">
 <button id="play" class="round" aria-label="Play"><svg><use href="#playIcon"/></svg></button>
 <div id="rates"><button>¼×</button><button class="on">1×</button><button>4×</button></div>
 <button class="primary" id="plan">Plan burn</button>
+</div>
+<div class="row" id="actions" hidden>
+<button id="back">Back</button>
+<button id="undo">Undo burn</button>
+<button id="again" class="primary">Restart</button>
 </div></div>
+<div id="tips" hidden>
+<div id="tip" aria-live="polite"></div>
+<div class="row"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button><button id="close">Done</button></div>
+</div>
 <div id="planner" hidden>
 <div class="choices">
 <button id="cancel" aria-label="Cancel burn">×</button>
@@ -52,6 +61,6 @@
 </div>
 </div>
 </main>
-<dialog id="modal"><div id="info"></div><button id="close" class="primary">Continue</button></dialog>
+
 <script src="physics.js"></script><script src="art.js"></script><script src="game.js"></script><script src="wheel.js"></script>
 </body></html>

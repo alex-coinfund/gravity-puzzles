@@ -3,7 +3,7 @@ const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 const cos=Math.cos(rotation),sin=Math.sin(rotation)
 function rotate(x,y){return {x:x*cos-y*sin,y:y*cos+x*sin}}
 let player=start(),running=false,rate=1,planning=false,checkpoint=null
-let focus=0,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],endTime=0
+let focus=0,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],ending=null
 let chain=0,lastTap=-Infinity,extended=false
 let prediction,dirty=true,previous=performance.now(),carry=0,automatic=true
 function preview(){
@@ -38,7 +38,7 @@ function setPlay(v){
  $('play').ariaLabel=v?'Pause':'Play'
 }
 function setPlan(v){
- setPlay(false);planning=v;$('normal').hidden=v;$('planner').hidden=!v
+ setPlay(false);planning=v;syncDock()
  lastTap=-Infinity
  params.delay=0;params.amount=Math.min(player.approach?player.arc?2:28:38,player.fuel);params.heading=0
  if(v&&player.approach){
@@ -53,11 +53,11 @@ function home(){
  view=null;zoom=1;focus=0;automatic=true;pan={x:0,y:0};$('frame').querySelector('span').textContent='System';dirty=true
 }
 function reset(){
- player=start();checkpoint=null;extended=false;particles=[];endTime=0;carry=0
+ player=start();checkpoint=null;extended=false;particles=[];ending=null;carry=0
  setPlan(false);home();rate=1;updateRates()
 }
 function restore(){
- player={...checkpoint};particles=[];endTime=0;carry=0
+ player={...checkpoint};particles=[];ending=null;carry=0
  setPlan(true);home()
 }
 function update(){
@@ -74,37 +74,36 @@ function update(){
  $('two').classList.toggle('done',locked)
  $('three').classList.toggle('done',player.end==='win')
  $('two').textContent=locked?'In orbit':player.arc?'Orbit '+Math.floor(Math.abs(player.arc)*180/Math.PI)+'° / 90°':player.approach?'Brake at Lyra':'Orbit Lyra'
- $('arrival').hidden=planning||!player.approach||focus===3
+ $('arrival').hidden=!!player.end||planning||!player.approach||focus===3
  $('one').textContent=player.assist?'Vela assist':player.inside?'Passing Vela':'Vela assist'
  $('plan').disabled=player.fuel===0
  if(planning){
   readout()
   $('fire').disabled=!!launch.end||!params.amount
   let msg
-  if(launch.end)msg='Journey ends before burn'
-  else if(last.end==='win')msg='✓  Orbit secured · Exit intercepted'
-  else if(last.end==='Lyra')msg='Impact on Lyra · Adjust approach'
-  else if(prediction.captured)msg='Orbit · Miss exit by '+Math.max(1,Math.ceil(prediction.gateMeet.d-gateWidth))
+  if(launch.end)msg='Wait limit · '+(launch.t-player.t).toFixed(2)+' s'
+  else if(last.end==='win')msg='Gate crossing · T + '+last.t.toFixed(2)+' s'
+  else if(last.end&&last.end!=='lost')msg=last.end+' contact · T + '+last.t.toFixed(2)+' s'
+  else if(prediction.captured)msg='Orbit · Gate distance '+prediction.gateMeet.d.toFixed(1)
   else if(player.approach)msg=last.arc?'Holding orbit':'Flyby · Aim for a closed orbit'
   else if(last.approach)msg='Lyra approach · Closest radius '+Math.round(near[3].d)
-  else if(last.assist&&near[3])msg='Vela assist · Miss Lyra by '+Math.ceil(near[3].d-approachDistance)
-  else if(last.end&&last.end!=='lost')msg='Collision with '+last.end
-  else msg=near[2].d<range?'Flyby without a boost':'Miss Vela by '+Math.ceil(near[2].d-range)
+  else if(last.assist&&near[3])msg='Vela assist · Lyra distance '+Math.round(near[3].d)
+  else msg='Vela distance '+near[2].d.toFixed(1)
   $('forecast').textContent=msg
   $('forecast').style.color=last.end==='win'||prediction.captured||(!player.approach&&last.approach&&last.end!=='Lyra')?'#9ff6db':'#f3c59a'
  }
  dirty=false
 }
-function burst(p,a,impact=false,power=1){
- const size=impact?150:Math.ceil(48+power*35)
+function burst(p,a,power=1){
+ const size=Math.ceil(48+power*35)
  const r=Math.max(2,5/view.s)
  for(let i=0;i<size;i++){
   const u=Math.random(),spread=(Math.random()+Math.random()-1)
-  const theta=a+spread*(impact?TAU:.09+.38*u)
-  const speed=impact?20*u:(18+34*power)*Math.max(1,2.4/view.s)*(.15+u)
+  const theta=a+spread*(.09+.38*u)
+  const speed=(18+34*power)*Math.max(1,2.4/view.s)*(.15+u)
   particles.push({x:p.x+r*Math.cos(theta),y:p.y+r*Math.sin(theta),
    vx:p.vx+speed*Math.cos(theta),vy:p.vy+speed*Math.sin(theta),
-   life:1,decay:(.62+Math.random()*.49)/(impact?1:.73+power*.27),r:.45+1.12*Math.random()})
+   life:1,decay:(.62+Math.random()*.49)/(.73+power*.27),r:.45+1.12*Math.random()})
  }
 }
 function correct(pt){
@@ -114,7 +113,7 @@ function correct(pt){
  if(!chain)checkpoint={...player}
  lastTap=now
  const angle=Math.atan2(pt.y-playerPoint.y,pt.x-playerPoint.x)
- burst(player,angle-rotation,false,.65+chain*.065)
+ burst(player,angle-rotation,.65+chain*.065)
  tapKick(player,angle*180/Math.PI-90,chain)
  dirty=true
 }
@@ -133,34 +132,72 @@ $('play').onclick=()=>setPlay(!running)
 const speedButtons=[...$('rates').children]
 function updateRates(){speedButtons.forEach((b,i)=>b.classList.toggle('on',[.25,1,4][i]===rate))}
 speedButtons.forEach((b,i)=>b.onclick=()=>{rate=[.25,1,4][i];updateRates()})
-function modal(title,content,action,fn){
- const resume=running
- setPlay(false)
- $('info').innerHTML='<h2>'+title+'</h2>'+content
- $('close').textContent=action
- $('close').onclick=()=>{$('modal').close();fn?fn():setPlay(resume)}
- $('modal').oncancel=e=>{e.preventDefault();$('close').click()}
- $('modal').showModal()
+// Help and navigation share the playback dock. Neither covers the map.
+let tool='',resume=false,tip=0
+const tips=[
+ 'Gain speed at Vela, then brake into orbit around Lyra. Time pauses on approach.',
+ 'Stay in a closed orbit inside the blue circle for 90°, then meet the violet gate.',
+ 'Tap empty space to eject mass. You recoil away from your finger. Quick taps build power.',
+ 'Tap a planet to change frames. Pinch to zoom, drag to pan. The crosshair restores the system.',
+ 'Plan burn pauses time. Slide the wheel sideways. Drag up as you slide to make finer changes.',
+ 'Aim measures recoil clockwise from up. The mint curve predicts the next 36 seconds.',
+ 'Transfer hint · Try a closest radius near 30. Brake against your motion near Lyra.',
+ 'Example · Wait 4.9 s, aim 10°, fuel 38%. At approach try 3.4 s, 326°, 36%. Fine-tune the crossing.'
+]
+function showTip(i){
+ tip=i
+ $('tip').textContent=tips[i]
+ $('page').textContent=(i+1)+' / '+tips.length
+ $('prev').disabled=i===0
+ $('next').disabled=i===tips.length-1
 }
-$('help').onclick=()=>modal('The Slingshot',`<p>Leave Nara, gain energy from Vela, then brake into orbit around Lyra. Time pauses on first approach. Focus Lyra to see your path relative to the planet.</p>
-<p>Keep a closed orbit inside the blue circle for 90° to unlock the violet exit. Meet the moving gate while still in orbit.</p>
-<p>Tap empty space to eject mass toward your finger. You recoil away from it. Quick taps grow a little stronger. Tap a planet to change frames. Pinch to zoom and drag to pan.</p>
-<p><b>Plan burn</b> pauses time. Choose Wait, Aim or Fuel. Slide the wheel sideways and drag up for precision. Aim is recoil clockwise from up. The mint curve predicts 36 seconds. Burn skips the wait.</p>
-<details><summary>Transfer hint</summary><p>Try leaving after about five seconds with about 38% fuel. Aim for a closest radius around 30. On approach, slow down near the closest point by aiming against your motion relative to Lyra.</p>
-<details><summary>Example route</summary><p>Try 4.9 s, 10°, 38%. At the automatic pause, try 3.4 s, 326°, 36%. Fine-tune for the exit marker. Small changes to departure affect the second burn.</p></details></details>`,'Continue')
+function syncDock(){
+ document.querySelector('.hud').style.visibility=player.end?'hidden':''
+ const actions=tool==='actions'||!!player.end
+ $('tips').hidden=tool!=='tips'
+ $('help').setAttribute('aria-pressed',String(tool==='tips'))
+ $('normal').hidden=tool==='tips'||(planning&&!tool)
+ $('planner').hidden=!planning||!!tool
+ $('playback').hidden=actions
+ $('actions').hidden=!actions
+ $('back').hidden=!!player.end
+ $('undo').hidden=!checkpoint||player.end==='win'
+ $('undo').textContent=player.end?'Retry burn':'Undo burn'
+ $('again').textContent=player.end==='win'?'Replay':'Restart'
+}
+function selectTool(name){
+ if(!tool)resume=running
+ tool=tool===name?'':name
+ setPlay(!tool&&resume&&!player.end&&!planning)
+ if(tool==='tips')showTip(0)
+ syncDock()
+}
+$('prev').onclick=()=>showTip(tip-1)
+$('next').onclick=()=>showTip(tip+1)
+$('help').onclick=()=>selectTool('tips')
+$('close').onclick=$('back').onclick=()=>selectTool('')
 $('restart').onclick=()=>{
- if(!player.t&&!planning&&automatic&&!checkpoint)return reset()
- modal('Restart orbit?',(checkpoint?'<button id="undo">Undo last burn</button>':'')+'<button id="again">Restart level</button>','Keep playing')
- $('again').onclick=()=>{$('modal').close();reset()}
- if(checkpoint)$('undo').onclick=()=>{$('modal').close();restore()}
+ if(player.end){tool='';reset();return}
+ selectTool('actions')
 }
+$('again').onclick=()=>{tool='';reset()}
+$('undo').onclick=()=>{tool='';restore()}
 function finish(){
- document.querySelector('main').inert=false;document.querySelector('header').inert=false
- const win=player.end==='win'
- modal(win?'Exit reached':player.end==='lost'?'Left the system':'Impact on '+player.end,
- win?'<p>You caught the gate in orbit around Lyra in '+player.t.toFixed(2)+' s with '+Number(player.fuel.toFixed(3))+'% fuel remaining.</p>':
- '<p>Try a different launch time or adjust the burn. Drag upward on the wheel to make smaller adjustments.</p>',
- win||!checkpoint?'Restart level':'Retry last burn',win||!checkpoint?reset:restore)
+ setPlay(false)
+ particles=[]
+ ending={age:0,delay:0}
+ syncDock()
+ // Bring an off-screen event into view before the effect starts.
+ if(!view)camera()
+ const q=screen(player)
+ const bottom=document.querySelector('main').getBoundingClientRect().top
+ if(q.x<40||q.x>2*view.cx-40||q.y<110||q.y>bottom-30){
+  ending.delay=.55
+  ending.dx=view.cx-q.x
+  ending.dy=view.cy-q.y
+  ending.x=view.x
+  ending.y=view.y
+ }
 }
 function resize(){
  W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio,2.5)
@@ -178,7 +215,15 @@ function screen(p){
 }
 function camera(){
  // Freeze the last rendered framing on pause, including any camera easing.
- if(view&&automatic&&!running&&!player.end)return
+ if(view&&player.end){
+  if(ending?.delay){
+   const k=Math.min(1,ending.age/ending.delay)
+   const mix=k*k*(3-2*k)
+   view.x=ending.x+ending.dx*mix;view.y=ending.y+ending.dy*mix
+  }
+  return
+ }
+ if(view&&automatic&&!running)return
  let top=document.querySelector('header').getBoundingClientRect().bottom+14
  let bottom=document.querySelector('main').getBoundingClientRect().top-10,right=W
  if(W>H&&H<=570){bottom=H-8;right=W-315}
@@ -269,7 +314,7 @@ function draw(){
  for(const i of [2,3]){
   const {x,y}=targets[i],r=(i===2?range:arrival)*s,col=i===2?amber:blue
   dot(ctx,x,y,r,col+'0d');circle(x,y,r,col+'77',1,[3,5])
-  if((planning||checkpoint)&&near[i]&&near[i].d<130&&!(i===3&&player.approach)){
+  if(!player.end&&(planning||checkpoint)&&near[i]&&near[i].d<130&&!(i===3&&player.approach)){
    ctx.globalAlpha=visibility(near[i].t)*clamp((130-near[i].d)/30,0,1)
    const f=screen(near[i]);circle(f.x,f.y,r,col+'aa',1.3,[1,4])
    circle(f.x,f.y,bodies[i].size*s,col+'aa',1)
@@ -280,7 +325,7 @@ function draw(){
  }
  line([...coast,launch].map(screen),'#ffffff9a',1,[3,4])
  drawPath(path)
- if(last.end&&last.end!=='lost'){
+ if(!player.end&&last.end&&last.end!=='lost'){
   ctx.globalAlpha=visibility(last.t)
   const q=screen(last);circle(q.x,q.y,5,last.end==='win'?mint:'#fa825e',2);ctx.globalAlpha=1
  }
@@ -305,7 +350,8 @@ function draw(){
   let to={x:q.x-Math.sin(a)*d,y:q.y+Math.cos(a)*d}
   line([q,to],amber,1.5,[4,3]);circle(to.x,to.y,5,amber,1.5)
  }
- if(!player.end||player.end==='win'){
+ if(ending)drawEnding(q,r,Math.max(0,ending.age-ending.delay))
+ else if(!player.end){
   world(4,q.x,q.y,r,t)
   circle(q.x,q.y,r+3,'#9bffda44')
   ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*(player.fuel-(planning?params.amount:0))/100-Math.PI/2);ctx.stroke()
@@ -319,13 +365,13 @@ function draw(){
   ctx.fillStyle=['#ecd3ae','#cebee6',amber,blue][i]
   ctx.fillText(bodies[i].name.toUpperCase().split('').join(' '),x,y+dy)
  })
- if(player.assist&&player.assistAt!==undefined&&t-player.assistAt<2){
+ if(!player.end&&player.assist&&player.assistAt!==undefined&&t-player.assistAt<2){
   const progress=(t-player.assistAt)*.5
   ctx.globalAlpha=1-progress
   circle(q.x,q.y,10+progress*34,amber,1.4)
   ctx.globalAlpha=1
  }
- if(!player.t&&!planning&&automatic&&!checkpoint){
+ if(!player.end&&!player.t&&!planning&&automatic&&!checkpoint){
   const a=q.x+30,b=q.y+10
   line([ {x:q.x+11,y:q.y+3},{x:a-7,y:b+4},{x:a+4,y:b+4}],mint+'99',1)
   ctx.fillStyle=mint;ctx.fillText('YOU',a+21,b+8)
@@ -340,6 +386,7 @@ function manual(){
  }
 }
 function magnify(f,x=view.cx,y=view.cy){
+ if(player.end)return
  manual()
  const next=clamp(zoom*f,.4,14),ratio=next/zoom
  pan.x+=(x-view.x)*(1-ratio);pan.y+=(y-view.y)*(1-ratio)
@@ -366,7 +413,7 @@ function pair(){
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,dist(a,b))}
 }
 canvas.onpointerdown=e=>{
- if(player.end||e.button!==0)return
+ if(player.end||tool||e.button!==0)return
  canvas.setPointerCapture(e.pointerId)
  const pt={x:e.clientX,y:e.clientY}
  pointers.set(e.pointerId,pt)
@@ -432,14 +479,11 @@ function loop(now){
    advance(player);carry-=dt;dirty=true
    if(inbound&&player.approach&&!player.end){setPlay(false);carry=0;break}
   }
-  if(player.end){
-   document.querySelector('main').inert=true;document.querySelector('header').inert=true
-   setPlay(false);endTime=now+1200
-   if(player.end!=='win'&&player.end!=='lost')burst(player,0,true)
-  }
+  if(player.end)finish()
  }
- if(endTime&&now>endTime){endTime=0;if(!$('modal').open)finish()}
- if(particles.length&&!planning&&!$('modal').open){
+ if(ending&&ending.age<ending.delay+3){
+  ending.age+=elapsed;draw()
+ }else if(particles.length&&!planning&&!tool){
   for(const p of particles){const drift=running?rate:0
    p.x+=(p.vx-player.vx+player.vx*drift)*elapsed
    p.y+=(p.vy-player.vy+player.vy*drift)*elapsed
