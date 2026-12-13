@@ -66,16 +66,16 @@ function sensitivity(){
  const probe={...params}
  probe[active]+=params[active]+eps>field.max?-eps:eps
  const p={...player}
- coastToBurn(p,probe.delay)
+ sim.coastToBurn(p,probe.delay)
  if(p.end)return 1
- impulse(p,probe.heading,probe.amount)
+ sim.impulse(p,probe.heading,probe.amount)
  let travel=0
  for(let i=0;i<prediction.path.length&&!p.end;i++){
   if(i%3===0){
    const a=screen(p),b=screen(prediction.path[i])
    travel=Math.max(travel,Math.hypot(a.x-b.x,a.y-b.y))
   }
-  for(let j=0;j<4&&!p.end;j++)advance(p)
+  for(let j=0;j<4&&!p.end;j++)sim.advance(p)
  }
  return clamp(.002*1.25/Math.max(.0001,travel),.0001,1)
 }

@@ -22,7 +22,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;strok
 .round{width:44px;font-size:19px}
 .frames,.zoom{border-radius:28px;gap:8px;color:#d6e3f3}
 .frames{display:flex;flex:1;gap:0;max-width:250px;padding:0 2px;font-size:13px}
-.frames button{flex:1;min-width:44px;padding:0 3px}
+.frames button{flex:1 0 auto;min-width:44px;padding:0 3px}
 .frames button[aria-pressed=true]{color:var(--a);background:#8fffe41a}
 .hud{justify-content:space-between}
 .zoom{gap:0}.zoom button{width:44px;font-size:20px}
@@ -85,3 +85,6 @@ nav.eyebrow{display:flex;align-items:center;gap:4px;height:26px;margin-top:-3px}
 .eyebrow a{letter-spacing:1px;display:grid;place-items:center;width:40px;height:34px;font-size:13px;text-decoration:none;color:#b8c5d6;pointer-events:auto}
 .eyebrow a[aria-current]{background:#e8bc8821;color:#ffdaa4;border-radius:20px}
 #actions #again.secondary{background:none;color:var(--a);border:1px solid var(--line)}
+.frames,nav.eyebrow{overflow-x:auto;scrollbar-width:none;touch-action:pan-x;pointer-events:auto}
+nav.eyebrow{max-width:min(49vw,230px)}
+nav.eyebrow a{flex-shrink:0}

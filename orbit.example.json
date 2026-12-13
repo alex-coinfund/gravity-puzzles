@@ -1,0 +1,19 @@
+{
+  "title": "Long Orbit",
+  "limit": 800,
+  "bodies": [
+    {"id":"moon", "name":"Io", "size":4, "mu":500, "skin":"rock",
+     "orbit":{"parent":"host", "radius":85, "phase":0.4}},
+    {"id":"host", "name":"Aster", "size":12, "mu":1600, "skin":"rings",
+     "start":{"x":-90, "y":-60, "vx":0.1, "vy":0.12}}
+  ],
+  "player": {
+    "radius":2, "dryMass":60, "fuelMass":40, "exhaustSpeed":25,
+    "start":{"around":"host", "radius":40},
+    "gravity":[{"from":"host"}, {"from":"moon", "range":28, "fade":5}]
+  },
+  "mission": {
+    "target":"host", "approach":60,
+    "capture":{"radius":55, "degrees":7200}
+  }
+}

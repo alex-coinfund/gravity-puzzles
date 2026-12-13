@@ -70,12 +70,13 @@ for(let i=0;i<13000;i++){
  const a=random()*TAU,r=99+random()**5*(11+56*noise(17*Math.cos(a),17*Math.sin(a)))
  sc.rotate(a);sc.strokeStyle='#ffae5110';sc.beginPath();sc.moveTo(98,0);sc.lineTo(r,(r-98)*.1);sc.stroke();sc.rotate(-a)
 }
-function world(i,x,y,r,t){
+function world(skin,x,y,r,t,body){
+ const i=({star:0,rock:1,gas:2,rings:3,player:4})[skin]??1
  const c=ctx
  c.save();c.translate(x,y)
  if(!i){c.rotate(t*.018);c.drawImage(sun,-4.5*r,-4.5*r,9*r,9*r)}
  if(i===4)glow(c,0,0,r*3.4,'#61ffdfa8')
- if(i>0&&i<4)c.rotate(bodies[i].a+bodies[i].w*t+rotation)
+ if(i>0&&i<4)c.rotate(body.a+body.w*t+rotation)
  function rings(from){
   c.save();c.rotate(-.43);c.scale(1,.32)
   for(let j=0;j<8;j++){c.beginPath();c.arc(0,0,r*(1.28+j*.08),from,from+Math.PI);c.strokeStyle=j===5?'#b8e3ff18':'#b8e3ff91';c.lineWidth=r*.067;c.stroke()}
@@ -100,12 +101,12 @@ for(let j=0;j<90;j++){
 }
 
 function drawGate(t,s,launch){
- const g=screen(gate(t)),l=targets[3],open=unlocked(launch)
- const radius=Math.max(open?2:5,gateWidth*s),violet=open?'#98ffe2':'#dfaaff'
- circle(l.x,l.y,gateRadius*s,violet+'65',1,[1,4])
+ const g=screen(sim.gate(t,launch)),l=targets[targetIndex],open=sim.unlocked(launch)
+ const radius=Math.max(open?2:5,sim.gateWidth*s),violet=open?'#98ffe2':'#dfaaff'
+ circle(l.x,l.y,sim.gateRadius*s,violet+'65',1,[1,4])
  ctx.save()
  ctx.translate(g.x,g.y)
- ctx.rotate(gateRate*t+rotation)
+ ctx.rotate(sim.gateRate*t+rotation)
  glow(ctx,0,0,radius*2.7,violet+(open?'88':'50'))
  ctx.shadowBlur=8;ctx.shadowColor=violet
  for(let i=0;i<3;i++){
@@ -116,12 +117,12 @@ function drawGate(t,s,launch){
  if(!open){
   dot(ctx,0,0,1.8,violet)
   if(launch.arc){
-   ctx.beginPath();ctx.arc(0,0,radius+4,0,TAU*Math.abs(launch.arc)/(Math.PI/2))
+   ctx.beginPath();ctx.arc(0,0,radius+4,0,TAU*Math.abs(launch.arc)/sim.arcGoal)
    ctx.strokeStyle=mint;ctx.stroke()
   }
  }else glow(ctx,0,0,radius*1.6,'#8fffe45c')
  ctx.restore()
- if(focus===3&&player.end!=='win'){
+ if(focus===targetIndex&&player.end!=='win'){
   ctx.save()
   ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.fillStyle=violet
   ctx.fillText(open?'EXIT':'LOCKED',g.x,g.y+(g.y>l.y?radius+15:-radius-7))
@@ -142,12 +143,12 @@ const dustSeed=randomSource(813)
 const dust=Array.from({length:126},()=>[dustSeed(),dustSeed(),dustSeed()])
 function drawEnding(q,r,time){
  const win=player.end==='win',lost=player.end==='lost'
- const center=win?screen(gate(player.t)):q
+ const center=win&&mission.gate?screen(sim.gate(player.t,player)):q
  const u=Math.min(time/.55,1),ease=u*u*(3-2*u)
  const fade=Math.max(0,1-time/3)
  ctx.save()
  ctx.translate(center.x,center.y)
- if(u<1)world(4,(q.x-center.x)*(1-ease),(q.y-center.y)*(1-ease),r*(1-ease),player.t)
+ if(u<1)world('player',(q.x-center.x)*(1-ease),(q.y-center.y)*(1-ease),r*(1-ease),player.t)
  ctx.globalCompositeOperation='lighter'
  if(win){
   const pulse=Math.sin(Math.PI*Math.min(1,time/2.5))**2

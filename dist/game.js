@@ -2,33 +2,35 @@ const $=id=>document.getElementById(id)
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 const cos=Math.cos(rotation),sin=Math.sin(rotation)
 function rotate(x,y){return {x:x*cos-y*sin,y:y*cos+x*sin}}
-let player=start(),running=false,rate=1,planning=false,checkpoint=null
-let focus=0,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],ending=null
+let level,current,sim,bodies,mission,targetIndex,assistIndex
+let player,running=false,rate=1,planning=false,checkpoint=null
+let focus=-1,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],ending=null
 let chain=0,lastTap=-Infinity,extended=false
 let prediction,dirty=true,previous=performance.now(),carry=0,automatic=true
 function preview(){
  let p={...player},coast=[]
- if(planning)coastToBurn(p,params.delay,coast)
+ if(planning)sim.coastToBurn(p,params.delay,coast)
  const launch={...p}
- if(planning&&!p.end)impulse(p,params.heading,params.amount)
+ if(planning&&!p.end)sim.impulse(p,params.heading,params.amount)
  let captured=false,gateMeet=null
- const path=[],near=[null,null,null,null]
- const horizon=planning||extended||p.assist?(level===2&&!p.approach?3800:1800):350
+ const path=[],near=[]
+ const seconds=p.approach?36:(current.previewSeconds??36)
+ const horizon=planning||extended||p.assist?Math.ceil(seconds/dt):350
  for(let i=0;i<=horizon;i++){
   if(i%4===0||p.end){
    path.push({...p})
-   if(unlocked(p)){
+   if(mission.gate&&sim.unlocked(p)){
     captured=true
-    const g=gate(p.t),d=Math.hypot(p.x-g.x,p.y-g.y)
+    const g=sim.gate(p.t,p),d=Math.hypot(p.x-g.x,p.y-g.y)
     if(!gateMeet||d<gateMeet.d)gateMeet={...g,d,at:{...p}}
    }
-   for(const j of [2,3]){
-    const b=pos(bodies[j],p.t),d=Math.hypot(p.x-b.x,p.y-b.y)
-    if((j!==3||p.assist)&&(!near[j]||near[j].d>d))near[j]={...b,d,t:p.t,at:{...p}}
+   for(const j of sim.zones){
+    const b=sim.pos(bodies[j],p.t,p),d=Math.hypot(p.x-b.x,p.y-b.y)
+    if(!near[j]||near[j].d>d)near[j]={...b,d,t:p.t,moving:p.moving,at:{...p}}
    }
   }
   if(p.end||i===horizon)break
-  advance(p)
+  sim.advance(p)
  }
  return {launch,coast,path,near,last:p,planning,captured,gateMeet}
 }
@@ -49,10 +51,10 @@ function setPlan(v){
  dirty=true
 }
 function home(){
- view=null;zoom=1;focus=0;automatic=true;pan={x:0,y:0};showFrame();dirty=true
+ view=null;zoom=1;focus=-1;automatic=true;pan={x:0,y:0};showFrame();dirty=true
 }
 function reset(){
- player=start();checkpoint=null;extended=false;particles=[];ending=null;carry=0
+ player=sim.start();checkpoint=null;extended=false;particles=[];ending=null;carry=0
  setPlan(false);home();rate=1;updateRates()
 }
 function restore(){
@@ -68,27 +70,30 @@ function update(){
  $('fuelText').textContent='Fuel  '+Number(player.fuel.toFixed(3))+'%'
  $('fill').style.width=(player.fuel-(planning?params.amount:0))+'%'
  $('cost').style.width=(planning?params.amount:0)+'%'
+ const destination=bodies[targetIndex].name,helper=bodies[assistIndex]?.name
+ const gateOpen=sim.unlocked(player)
  $('one').classList.toggle('done',player.assist)
- const gateOpen=unlocked(player)
  $('two').classList.toggle('done',gateOpen)
  $('three').classList.toggle('done',player.end==='win')
- $('two').textContent=gateOpen?'Gate open':player.arc?'Orbit '+Math.floor(Math.abs(player.arc)*180/Math.PI)+'° / 90°':player.approach?'Brake at Lyra':'Orbit Lyra'
- $('one').textContent=player.assist?'Vela assist':player.inside?'Passing Vela':'Vela assist'
+ if(mission.capture){
+  const progress=Math.floor(Math.abs(player.arc)*180/Math.PI)
+  $('two').textContent=gateOpen?(mission.gate?'Gate open':'In orbit'):player.arc?'Orbit '+progress+'° / '+mission.capture.degrees+'°':(player.approach?'Brake at ':'Orbit ')+destination
+ }
+ if(helper)$('one').textContent=player.inside&&!player.assist?'Passing '+helper:helper+' assist'
  $('plan').disabled=player.fuel===0
  if(planning){
   readout()
   $('fire').disabled=!!launch.end||!goal.amount
   let msg
   if(launch.end)msg='Wait limit · '+(launch.t-player.t).toFixed(2)+' s'
-  else if(last.end==='win')msg='Gate crossing · T + '+last.t.toFixed(2)+' s'
+  else if(last.end==='win')msg=mission.gate?'Gate crossing · T + '+last.t.toFixed(2)+' s':'Orbit complete'
   else if(last.end&&last.end!=='lost')msg=last.end+' contact · T + '+last.t.toFixed(2)+' s'
-  else if(prediction.captured)msg='Orbit · Gate distance '+prediction.gateMeet.d.toFixed(1)
-  else if(player.approach)msg=last.arc?'Holding orbit':'Flyby · Aim for a closed orbit'
-  else if(last.approach)msg='Lyra approach · Closest radius '+Math.round(near[3].d)
-  else if(last.assist&&near[3])msg='Vela assist · Lyra distance '+Math.round(near[3].d)
-  else msg='Vela distance '+near[2].d.toFixed(1)
+  else if(prediction.captured&&mission.capture)msg='Orbit · Gate distance '+prediction.gateMeet.d.toFixed(1)
+  else if(player.approach&&mission.capture)msg=last.arc?'Holding orbit':'Flyby · Aim for a closed orbit'
+  else if(helper&&!last.assist&&!last.approach)msg=helper+' distance '+near[assistIndex].d.toFixed(1)
+  else msg=(last.assist?helper+' assist · ':'')+destination+' distance '+Math.round(near[targetIndex].d)
   $('forecast').textContent=msg
-  $('forecast').style.color=last.end==='win'||prediction.captured||(!player.approach&&last.approach&&last.end!=='Lyra')?'#9ff6db':'#f3c59a'
+  $('forecast').style.color=last.end==='win'||(prediction.captured&&mission.capture)||(!player.approach&&last.approach&&last.end!==destination)?'#9ff6db':'#f3c59a'
  }
  dirty=false
 }
@@ -112,7 +117,7 @@ function correct(pt,origin){
  if(!chain)checkpoint={...player}
  lastTap=now
  const angle=Math.atan2(pt.y-origin.y,pt.x-origin.x)
- const fuel=tapKick(player,angle*180/Math.PI-90,chain)
+ const fuel=sim.tapKick(player,angle*180/Math.PI-90,chain)
  burst(player,angle-rotation,.35*fuel/.1)
  spent=(chain?spent:0)+fuel
  $('spent').textContent='−'+(spent<.005?'<0.01':spent.toFixed(2))+'%'
@@ -127,7 +132,7 @@ $('fire').onclick=()=>{
  if(prediction.launch.end||!params.amount)return
  checkpoint={...player};extended=true;player={...prediction.launch}
  particles=[];burst(player,(params.heading+90)*Math.PI/180-rotation)
- impulse(player,params.heading,params.amount)
+ sim.impulse(player,params.heading,params.amount)
  carry=0;setPlan(false);setPlay(true)
 }
 $('cancel').onclick=()=>setPlan(false)
@@ -138,9 +143,8 @@ function updateRates(){speedButtons.forEach((b,i)=>b.classList.toggle('on',[.25,
 speedButtons.forEach((b,i)=>b.onclick=()=>{rate=[.25,1,4][i];updateRates()})
 // Help and navigation share the playback dock. Neither covers the map.
 let tool='',resume=false,tip=0
-const tips=[
- 'Gain speed at Vela, then brake into orbit around Lyra. Use ¼× or pause to plan your approach.',
- 'Stay in a closed orbit inside the blue circle for 90°, then meet the violet gate.',
+let tips
+const controlTips=[
  'Tap to eject toward your finger and recoil away. Cost starts at 0.10%. Quick taps add 0.01% up to 0.13%.',
  'Use two fingers to pan or pinch to zoom. Choose a planet by name. The crosshair restores the system.',
  'Plan burn pauses time. Slide the wheel sideways. Drag up as you slide to make finer changes.',
@@ -148,19 +152,10 @@ const tips=[
  'Fuel · Slide up or down anywhere to change mass. Tap the scale to set it directly.',
  'Combined · Pull from your sphere to eject. Drag elsewhere to move the rod. The wheel trims aim.',
  'Switch frames with the planet buttons while planning. Your timing, aim and fuel stay the same.',
- 'Transfer hint · Try a closest radius near 30. Brake against your motion near Lyra.',
- 'Example · Wait 4.9 s, aim 10°, fuel 38%. Brake near T + 28 s at 326°, 36%.'
 ]
-const farTips={
- 0:'Lyra lies beyond fuel range. Coast alongside Nara, then pass behind Vela inside the amber circle.',
- 1:'Vela and Lyra have local gravity fields. Nara is a passive marker. Hold a quarter orbit to open the exit.',
- 6:'Aim is recoil clockwise from up. The mint path predicts up to 76 seconds on the long transfer.',
- 9:'Start with 70% fuel and 234°. Adjust Wait until the closest Lyra radius is near 26. Save fuel to brake.',
- 10:'Example · Wait 3 s, aim 234°, fuel 70%. Brake at T + 63.5 s with 14° and 20%.'
-}
 function showTip(i){
  tip=i
- $('tip').textContent=(level===2&&farTips[i])||tips[i]
+ $('tip').textContent=tips[i]
  $('page').textContent=(i+1)+' / '+tips.length
  $('prev').disabled=i===0
  $('next').disabled=i===tips.length-1
@@ -178,7 +173,7 @@ function syncDock(){
  $('undo').hidden=!checkpoint||player.end==='win'
  $('undo').textContent=player.end?'Retry burn':'Undo burn'
  $('again').textContent=player.end==='win'?'Replay':'Restart'
- $('nextLevel').hidden=player.end!=='win'||level!==1
+ $('nextLevel').hidden=player.end!=='win'||level>=levels.length
  $('again').classList.toggle('secondary',!$('nextLevel').hidden)
 }
 function selectTool(name){
@@ -200,18 +195,37 @@ $('restart').onclick=()=>{
 $('again').onclick=()=>{tool='';reset()}
 $('undo').onclick=()=>{tool='';restore()}
 function loadLevel(){
- const next=location.hash==='#2'?2:1
- if(next!==level){
-  selectLevel(next);tool='';reset()
- }
- $('title').textContent=level===2?'Far Tide':'The Slingshot'
- document.title=$('title').textContent+' · Orbit'
- for(const [i,id] of ['first','second'].entries()){
-  if(i+1===level)$(id).setAttribute('aria-current','page')
-  else $(id).removeAttribute('aria-current')
- }
+ const requested=Number(location.hash.slice(1))
+ const next=Number.isInteger(requested)&&levels[requested-1]?requested:1
+ if(next===level)return
+ level=next
+ current=levels[level-1]
+ sim=createSimulation(current)
+ ;({bodies,targetIndex,assistIndex}=sim)
+ mission=current.mission
+ tips=[...(current.intro||[]),...controlTips,...(current.hints||[])]
+ $('title').textContent=current.title
+ document.title=current.title+' · Orbit'
+ const nav=document.querySelector('nav.eyebrow')
+ nav.textContent='LEVEL '
+ levels.forEach((entry,i)=>{
+  const link=document.createElement('a')
+  link.href='#'+(i+1)
+  link.textContent=String(i+1).padStart(2,'0')
+  link.ariaLabel=entry.title
+  if(i+1===level)link.setAttribute('aria-current','page')
+  nav.append(link)
+ })
+ $('one').hidden=!mission.assist
+ $('one').nextElementSibling.hidden=!mission.assist
+ $('two').hidden=!mission.capture
+ $('two').nextElementSibling.hidden=!mission.capture||!mission.gate
+ $('three').hidden=!mission.gate
+ $('three').textContent=mission.capture?'Exit':'Exit at '+bodies[targetIndex].name
+ buildFrames()
+ tool='';reset()
 }
-$('nextLevel').onclick=()=>{location.hash='2'}
+$('nextLevel').onclick=()=>{location.hash=String(level+1)}
 addEventListener('hashchange',loadLevel)
 function finish(){
  setPlay(false)
@@ -237,7 +251,8 @@ function resize(){
 }
 onresize=resize;resize()
 function relative(p){
- const origin=pos(bodies[focus],p.t)
+ if(focus<0)return rotate(p.x,p.y)
+ const origin=sim.pos(bodies[focus],p.t,p)
  return rotate(p.x-origin.x,p.y-origin.y)
 }
 function screen(p){
@@ -261,17 +276,12 @@ function camera(){
  if(W>H&&H<=570){bottom=H-8;right=W-315}
  const h=Math.max(100,bottom-top),launch=player
  mapArea={x:right/2,y:top+h/2,w:right,h}
- let points=bodies.map(b=>relative({...pos(b,launch.t),t:launch.t}))
+ let points=bodies.map(b=>relative({...sim.pos(b,launch.t,launch),t:launch.t,moving:launch.moving}))
  points.push(relative(launch))
- // Reserve room for Lyra’s motion through a transfer, even before planning.
- // The camera depends on live time only, never on a proposed burn.
- if(level===2&&!launch.approach&&automatic){
-  // Include the outward arc of the transfer in the initial view.
-  points.push({x:-162,y:-415},{x:360,y:430})
- }
- for(let i=1;i<=6;i++){
+ if(!launch.approach&&automatic)points.push(...(current.framing||[]))
+ if(automatic&&!bodies[targetIndex].dynamic)for(let i=1;i<=6;i++){
   const t=launch.t+i*4
-  points.push(relative({...pos(bodies[3],t),t}))
+  points.push(relative({...sim.pos(bodies[targetIndex],t,launch),t}))
  }
  const xs=points.map(v=>v.x),ys=points.map(v=>v.y)
  let left=Math.min(...xs),up=Math.min(...ys),width=Math.max(...xs)-left,height=Math.max(...ys)-up
@@ -335,23 +345,29 @@ function draw(){
  const {launch,coast,path,near,last}=prediction,t=launch.t,s=view.s
  const scale=Math.max(W/sky.width,H/sky.height)
  ctx.drawImage(sky,(W-sky.width*scale)/2,(H-sky.height*scale)/2,sky.width*scale,sky.height*scale)
- const center=screen({x:0,y:0,t})
- targets=bodies.map((b,i)=>{
-  let pt=screen({...pos(b,t),t})
-  if(i&&!focus)circle(center.x,center.y,b.r*s,'#b3cde536',1)
-  return {...pt,r:Math.max([12,4,7,6][i],s*b.size)}
+ targets=bodies.map(b=>{
+  const pt=screen({...sim.pos(b,t,launch),t,moving:launch.moving})
+  const min={star:12,gas:7,rings:6,rock:4}[b.skin]??4
+  return {...pt,r:Math.max(min,s*b.size)}
  })
- if(focus){
-  for(const b of bodies)if(b!==bodies[focus]){
+ for(const b of bodies){
+  if(focus<0&&b.orbit&&!b.dynamic){
+   const center=targets[b.parent]
+   circle(center.x,center.y,b.r*s,'#b3cde536',1)
+  }else if((focus>=0||b.dynamic)&&b!==bodies[focus]){
    const samples=[]
-   for(let j=0;j<=180;j++){let time=t+j*.08;samples.push(screen({...pos(b,time),t:time}))}
+   if(b.dynamic||bodies[focus]?.dynamic){
+    for(const state of path.slice(0,181))samples.push(screen({...sim.pos(b,state.t,state),t:state.t,moving:state.moving}))
+   }else{
+    for(let j=0;j<=180;j++){const time=t+j*.08;samples.push(screen({...sim.pos(b,time,launch),t:time}))}
+   }
    line(samples,'#bbd5ed52',1)
   }
  }
- for(const i of [2,3]){
-  const {x,y}=targets[i],r=(i===2?range:arrival)*s,col=i===2?amber:blue
+ for(const i of sim.zones){
+  const {x,y}=targets[i],r=(i===assistIndex?mission.assist.radius:sim.arrival)*s,col=i===assistIndex?amber:blue
   dot(ctx,x,y,r,col+'0d');circle(x,y,r,col+'77',1,[3,5])
-  if(!player.end&&(planning||checkpoint)&&near[i]&&near[i].d<130&&!(i===3&&player.approach)){
+  if(!player.end&&(planning||checkpoint)&&near[i]&&near[i].d<130&&!(i===targetIndex&&player.approach)){
    ctx.globalAlpha=visibility(near[i].t)*clamp((130-near[i].d)/30,0,1)
    const f=screen(near[i]);circle(f.x,f.y,r,col+'aa',1.3,[1,4])
    circle(f.x,f.y,bodies[i].size*s,col+'aa',1)
@@ -367,46 +383,46 @@ function draw(){
   const q=screen(last);circle(q.x,q.y,5,last.end==='win'?mint:'#fa825e',2);ctx.globalAlpha=1
  }
  targets.forEach(({x,y,r},i)=>{
-  world(i,x,y,r,t)
-  if(focus===i&&focus)circle(x,y,r+5,'#ffffffaa')
+  world(bodies[i].skin,x,y,r,t,bodies[i])
+  if(focus===i)circle(x,y,r+5,'#ffffffaa')
  })
- drawGate(t,s,launch)
+ if(mission.gate)drawGate(t,s,launch)
  ctx.save()
  ctx.globalCompositeOperation='lighter'
  for(const p of particles){
-  const q=screen({...p,t})
+  const q=screen({...p,t,moving:launch.moving})
   ctx.globalAlpha=p.life**1.5
   const color=p.life>.78?'#fff5cd':p.life>.54?'#ffbf6a':'#fa785e'
   glow(ctx,q.x,q.y,p.r*4.4,color+'30')
   dot(ctx,q.x,q.y,p.r*(.45+p.life*.55),color)
  }
  ctx.restore()
- const q=playerPoint=screen(launch),r=Math.max(5,playerRadius*s)
+ const q=playerPoint=screen(launch),r=Math.max(5,sim.playerRadius*s)
  if(planning&&!tool)drawVector(q,r)
  if(ending)drawEnding(q,r,Math.max(0,ending.age-ending.delay))
  else if(!player.end){
   // Keep the focus halo visible at system zoom, but draw the contacting core to scale.
   if(launch.approach)glow(ctx,q.x,q.y,r*2.6,'#68ffde55')
-  world(4,q.x,q.y,launch.approach?Math.max(1.5,playerRadius*s):r,t)
+  world('player',q.x,q.y,launch.approach?Math.max(1.5,sim.playerRadius*s):r,t)
   circle(q.x,q.y,r+3,'#9bffda44')
   ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*(player.fuel-(planning?params.amount:0))/100-Math.PI/2);ctx.stroke()
  }
  ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.shadowColor='#020815';ctx.shadowBlur=5
  targets.forEach(({x,y,r},i)=>{
-  let dy=i===1&&q.y>y?-r-11:r+18
-  if(i===0)dy=-r-12
-  if(i===3){
-   const exit=screen(gate(t))
+  let dy=bodies[i].skin==='rock'&&q.y>y?-r-11:r+18
+  if(bodies[i].skin==='star')dy=-r-12
+  if(i===targetIndex&&mission.gate){
+   const exit=screen(sim.gate(t,launch))
    if(Math.abs(x-exit.x)<27&&Math.abs(y+dy-exit.y)<15)dy=-r-15
   }
   if(Math.hypot(q.x-x,q.y-y-dy)<27)dy=dy<0?r+18:-r-12
-  if(i===1&&planning&&Math.abs(q.x-x)<18)return
+  if(bodies[i].skin==='rock'&&planning&&Math.abs(q.x-x)<18)return
   if(planning&&mode==='heading'){
    const dx=Math.abs(x-mapArea.x),dy0=Math.abs(y+dy-mapArea.y)
    const edge=dialRadius()+17
    if((Math.abs(dx-edge)<32&&dy0<15)||(dx<32&&Math.abs(dy0-edge)<15))dy=dy<0?r+18:-r-12
   }
-  ctx.fillStyle=['#ecd3ae','#cebee6',amber,blue][i]
+  ctx.fillStyle=({star:'#ecd3ae',rock:'#cebee6',gas:amber,rings:blue})[bodies[i].skin]||blue
   ctx.fillText(bodies[i].name.toUpperCase().split('').join(' '),x,y+dy)
  })
  if(!player.end&&player.assist&&player.assistAt!==undefined&&t-player.assistAt<2){
@@ -440,20 +456,33 @@ function magnify(f,x=view.cx,y=view.cy){
 function centerBody(i){
  if(!view)draw()
  focus=i;automatic=false
- zoom=i===3?Math.max(1,Math.min(W,view.cy*2-240)/(155*view.base)):i===1?4:i?2:1
+ zoom=i===targetIndex?clamp(Math.min(W,view.cy*2-240)/(3*sim.arrival*view.base),1,14):i===assistIndex?2:4
  pan={x:0,y:0}
  showFrame()
  dirty=true
 }
-const frames=[...document.querySelectorAll('.frames button')]
-function showFrame(){
- frames.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===focus)))
+const frames=[]
+function buildFrames(){
+ const bar=document.querySelector('.frames')
+ bar.replaceChildren($('frame'))
+ frames.length=0
+ frames.push({button:$('frame'),index:-1})
+ bodies.forEach((b,index)=>{
+  if(!b.start&&!b.orbit&&!b.x&&!b.y)return
+  const button=document.createElement('button')
+  button.textContent=b.name
+  bar.append(button)
+  frames.push({button,index})
+ })
+ frames.forEach(({button,index})=>button.onclick=()=>{
+  cancelGesture()
+  if(index<0)home()
+  else centerBody(index)
+ })
 }
-frames.forEach((button,i)=>button.onclick=()=>{
- cancelGesture()
- if(i)centerBody(i)
- else home()
-})
+function showFrame(){
+ frames.forEach(({button,index})=>button.setAttribute('aria-pressed',String(index===focus)))
+}
 $('plus').onclick=()=>magnify(1.45)
 $('minus').onclick=()=>magnify(1/1.45)
 canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)}
@@ -559,7 +588,7 @@ function loop(now){
  if(running){
   carry+=elapsed*rate
   while(carry>=dt&&!player.end){
-   advance(player);carry-=dt;dirty=true
+   sim.advance(player);carry-=dt;dirty=true
   }
   if(player.end)finish()
  }
