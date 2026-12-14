@@ -8,7 +8,7 @@ For a small working example, copy the object in [orbit.example.json](orbit.examp
 
 - Give the level a short `title`, a positive `limit` measured from the coordinate origin, a `bodies` array, a `player` and a `mission`.
 - Use consistent game distances, seconds and radians. Physics advances in 0.02-second steps. The screen rotates the simulation by 114°. Burn headings are screen degrees clockwise from up.
-- Optional `intro` and `hints` arrays contain help text. `previewSeconds` sets the long transfer forecast before approach (default 36). Optional `framing` points are rotated world coordinates to include in the initial camera bounds.
+- The optional `intro` array supplies the objective shown before play. The `hints` array stores route notes for the level author. `previewSeconds` sets the long transfer forecast before approach (default 36). Optional `framing` points are rotated world coordinates to include in the initial camera bounds.
 
 ## Bodies and motion
 
@@ -35,7 +35,7 @@ Omit a source to ignore it completely. Strength defaults to 1, range to unlimite
 
 ## Player
 
-Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The fuel gauge measures percentage of the initial fuel mass. A burn uses the rocket equation. The player can start with the same four coordinates as a free body or with `start: {around:'planet', radius:20, phase:0, direction:-1}`. This initializes a circular velocity relative to the parent using the player's gravity link. Other active sources can perturb it immediately.
+Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The yellow gauge measures fuel in mass units up to `fuelMass`. In planning, its value includes pickups collected during the delay. The blue slider spans that available supply and displays the burn in mass units. A burn uses the rocket equation. The player can start with the same four coordinates as a free body or with `start: {around:'planet', radius:20, phase:0, direction:-1}`. This initializes a circular velocity relative to the parent using the player's gravity link. Other active sources can perturb it immediately.
 
 ## Fuel pickups
 

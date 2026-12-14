@@ -19,50 +19,39 @@
 <symbol id="playIcon" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4L20 12 7 20Z"/></symbol>
 <symbol id="pauseIcon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
 </defs></svg>
+<div id="hud">
 <header>
-<div class="row"><div><nav aria-label="Level" class="eyebrow">LEVEL</nav><h1 id="title"></h1></div>
-<button id="help" class="round" aria-label="How to play">?</button>
-<button id="restart" class="round" aria-label="Restart level"><svg><use href="#resetIcon"/></svg></button></div>
-<div class="route"><span id="one"></span><i></i><span id="two"></span><i></i><span id="three">Exit</span></div>
-<div id="forecast" aria-live="polite" hidden></div>
+<button id="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3Z"/></svg></button>
+<div id="readout"><strong id="angle" role="slider" tabindex="0" aria-label="Acceleration heading" aria-valuemin="0" aria-valuemax="360"></strong><div id="forecast"></div></div>
+<button id="restart" aria-label="Restart level"><svg><use href="#resetIcon"/></svg></button>
 </header>
+<div id="rails">
+<div id="delay" class="rail" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Delay in seconds" aria-valuemin="0" aria-valuemax="12"><b>Wait</b><i></i><output></output></div>
+<div id="amount" class="rail" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Fuel units to burn" aria-valuemin="0" aria-valuemax="100"><b>Burn</b><i></i><output></output></div>
+<div id="reserve" class="rail" aria-label="Remaining fuel units"><b>Fuel</b><i></i><output></output></div>
+<span id="spent"></span>
+</div>
 <main>
-<div class="row hud">
-<div class="frames" role="group" aria-label="Reference frame">
-<button id="frame" aria-label="System view" aria-pressed="true"><svg><use href="#focusIcon"/></svg></button>
-</div><div class="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div></div>
-<div id="dock">
-<div id="normal">
-<div class="row status"><div class="fuel"><span id="fuelText"></span><span id="spent"></span><div class="track"><div id="fill"></div><div id="cost"></div></div></div><div id="time"></div></div>
-<div class="row" id="playback">
-<button id="play" class="round" aria-label="Play"><svg><use href="#playIcon"/></svg></button>
-<div id="rates"><button>¼×</button><button class="on">1×</button><button>4×</button></div>
-<button class="primary" id="plan">Plan burn</button>
+<div class="left">
+<button id="play" aria-label="Pause and plan a burn"><svg><use href="#pauseIcon"/></svg></button>
+<button id="undo" aria-label="Undo last burn" hidden><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
+<button id="clear" aria-label="Clear planned burn" hidden><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
-<div class="row" id="actions" hidden>
-<button id="back">Back</button>
-<button id="undo">Undo burn</button>
-<button id="again" class="primary">Restart</button><button id="nextLevel" class="primary" hidden>Next level</button>
-</div></div>
-<div id="tips" hidden>
-<div id="tip" aria-live="polite"></div>
-<div class="row"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button><button id="close">Done</button></div>
-</div>
-<div id="planner" hidden>
-<div class="choices">
-<button data-field="delay">Wait<span></span></button>
-<button data-field="heading">Aim<span></span></button>
-<button data-field="amount">Fuel<span></span></button>
-<button data-field="combined">Combined<span>Aim + fuel</span></button>
-</div>
-<div class="adjust"><button id="cancel" aria-label="Cancel burn">×</button>
-<div id="wheel" role="slider" tabindex="0" aria-label="Wait" aria-describedby="gesture">
-<div id="ticks"></div></div>
-<button id="fire" class="primary">Burn</button></div>
-<div id="gesture">Slide sideways · Lift higher for finer control</div>
-</div>
-</div>
+<button id="clock" aria-label="Simulation speed" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span></span></button>
+<div id="speed" class="popover" hidden><input id="rate" type="range" min="-4" max="3" step=".01" aria-label="Simulation rate"><div><span>¹⁄₁₆×</span><span>1×</span><span>8×</span></div></div>
+<button id="focus" aria-label="Reference frame" aria-expanded="false"><svg><use href="#focusIcon"/></svg><span>System</span></button>
+<div class="frames popover" id="frames" role="group" aria-label="Reference frame" hidden><button id="frame">System</button></div>
+<div id="actions" hidden><button id="retry">Retry burn</button><button id="nextLevel">Next level</button><button id="again">Replay</button></div>
 </main>
-
-<script src="levels.js"></script><script src="physics.js"></script><script src="art.js"></script><script src="game.js"></script><script src="wheel.js"></script>
+</div>
+<section id="menu" hidden>
+<div class="list">
+<svg class="logo" viewBox="0 0 80 54" aria-hidden="true"><circle cx="40" cy="27" r="18"/><ellipse cx="40" cy="27" rx="38" ry="9" transform="rotate(-23 40 27)"/><circle cx="69" cy="10" r="3" fill="currentColor"/></svg>
+<h1>Orbit</h1>
+<div class="caption">Choose a level</div><nav id="levels"></nav>
+<button id="resume">Return to game</button>
+</div>
+</section>
+<button id="brief" hidden><span class="card"><span class="caption" id="number"></span><strong id="title"></strong><span id="objective"></span><span class="start">Tap to begin</span></span></button>
+<script src="physics.js"></script><script src="levels.js"></script><script src="art.js"></script><script src="game.js"></script><script src="wheel.js"></script>
 </body></html>

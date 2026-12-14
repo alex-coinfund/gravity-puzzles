@@ -194,51 +194,20 @@ function drawEnding(q,r,time){
 
 // Instruments share a screen-space origin. Changing reference frame or
 // zoom never changes the number of pixels available for a gesture.
-function dialRadius(){return Math.min(mapArea.w,mapArea.h)/2-34}
-function fuelHeight(){return mapArea.h-42}
-function fuelX(){return mapArea.w-30}
-function rodLength(){return Math.max(140,Math.min(mapArea.w,mapArea.h)*.9)}
+function dialRadius(){return Math.max(42,Math.min(mapArea.w/2-72,mapArea.h/2-30))}
 function bearing(pt){return Math.atan2(pt.x-mapArea.x,mapArea.y-pt.y)*180/Math.PI}
-function ejection(values){
- const angle=values.heading*Math.PI/180
- const length=rodLength()*Math.min(1,values.amount/(availableFuel()||1))
- return {x:-Math.sin(angle)*length,y:Math.cos(angle)*length}
-}
 function drawVector(q,r){
  if(!params.amount)return
- const v=ejection(params),len=Math.hypot(v.x,v.y)
- if(!len)return
- const x=v.x/len,y=v.y/len
- const point=d=>({x:q.x+d*x,y:q.y+d*y})
- const start=point(r+5)
- // Mint indicates the impulse, amber the ejected mass.
- const recoil=point(-r-10)
- dot(ctx,recoil.x,recoil.y,2.4,mint)
- if(mode!=='combined'){
-  dot(ctx,start.x,start.y,2.6,amber)
-  return
- }
- const top=mapArea.y-mapArea.h/2+8,bottom=mapArea.y+mapArea.h/2-8
- const tx=x===0?Infinity:((x>0?mapArea.w-12:12)-q.x)/x
- const ty=y===0?Infinity:((y>0?bottom:top)-q.y)/y
- // Compress only the display near a screen edge. Retain the full virtual
- // lever and a moving handle even when a long pull would leave the screen.
- const available=Math.min(tx,ty)-r-6
- if(available<=0)return
- const fraction=len/rodLength()
- const end=r+6+len/(1+fraction*Math.max(0,rodLength()/available-1))
- const handle=point(end)
- line([start,handle],amber+'bb',1.25,[5,4])
- circle(handle.x,handle.y,8,amber,1.5)
- dot(ctx,handle.x,handle.y,3,amber)
+ const angle=params.heading*Math.PI/180,x=Math.sin(angle),y=-Math.cos(angle)
+ dot(ctx,q.x+x*(r+10),q.y+y*(r+10),2.5,mint)
+ dot(ctx,q.x-x*(r+6),q.y-y*(r+6),2.5,amber)
 }
 function drawInstrument(){
- if(mode==='delay'||mode==='combined')return
  ctx.save()
  ctx.font='500 12px system-ui'
  ctx.textAlign='center';ctx.textBaseline='middle'
  ctx.shadowColor='#030916';ctx.shadowBlur=4
- if(mode==='heading'){
+ {
   const radius=dialRadius()
   ctx.translate(mapArea.x,mapArea.y)
   circle(0,0,radius,'#badcef6b',1)
@@ -265,24 +234,6 @@ function drawInstrument(){
     line(path,color,3)
    }
   }
- }else{
-  const x=fuelX(),h=fuelHeight(),base=mapArea.y+h/2
-  const level=base-h*Math.min(1,params.amount/(availableFuel()||1))
-  ctx.lineCap='round'
-  line([{x,y:base},{x,y:base-h}],'#122338cd',7)
-  line([{x,y:base},{x,y:base-h}],'#b0c9d38c',1)
-  line([{x,y:base},{x,y:level}],amber,3)
-  for(let i=0;i<=40;i++){
-   const y=base-i*h/40
-   line([{x:x-5,y},{x:x-(i%10===0?17:9),y}],'#e1e9f28c',1)
-  }
-  ctx.fillStyle='#e3eef6'
-  ctx.fillText(+availableFuel().toFixed(1)+'%',x-6,base-h-13)
-  ctx.fillText('0%',x,base+13)
-  glow(ctx,x,level,24,'#ffb17890')
-  dot(ctx,x,level,7,'#162331')
-  circle(x,level,8,amber,2)
-  dot(ctx,x,level,3,amber)
  }
  ctx.restore()
 }

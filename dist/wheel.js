@@ -1,139 +1,127 @@
-// Inputs are continuous. Round only the displayed values.
-const params={delay:0,heading:0,amount:0}
-const goal={...params}
-const fields={
- delay:{label:'Wait',unit:' s',scale:.035,max:12},
- heading:{label:'Aim',unit:'°',scale:.65,max:360},
- amount:{label:'Fuel',unit:'%',scale:.48,get max(){return availableFuel()}}
-}
-const wheel=$('wheel'),choices=[...document.querySelectorAll('[data-field]')]
-let mode='delay',active='delay',scrub=null,tickOffset=0,settling=false
+// The two vertical sliders and compass share one continuously eased plan.
+// Fuel selection follows changes to the available supply during a wait.
+const goal={delay:0,heading:0,fraction:0}
+const params={...goal,amount:0}
+let settling=false,clockDrag=null
 function wrap(n){return (n%360+360)%360}
+function resetWheel(){
+ goal.delay=goal.heading=goal.fraction=0
+ Object.assign(params,goal);params.amount=0;settling=false
+}
+function ceiling(key){return key==='delay'?12:1}
 function target(key,n){
- goal[key]=key==='heading'?wrap(n):clamp(n,0,fields[key].max)
+ goal[key]=key==='heading'?wrap(n):clamp(n,0,ceiling(key))
  settling=true
 }
 function approach(elapsed){
- if(!settling||!planning)return
+ if(!settling||!planning||tool)return
  const alpha=1-Math.exp(-elapsed/.055)
  settling=false
- for(const key in params){
+ for(const key in goal){
   let d=goal[key]-params[key]
   if(key==='heading')d=wrap(d+180)-180
-  if(Math.abs(d)<.00001){params[key]=goal[key];continue}
+  if(Math.abs(d)<.000001){params[key]=goal[key];continue}
   params[key]+=d*alpha
   if(key==='heading')params[key]=wrap(params[key])
   settling=true
  }
  dirty=true
 }
-function choose(key){
- mode=key
- active=key==='combined'?'heading':key
- for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.field===key))
- wheel.setAttribute('aria-label',fields[active].label)
- wheel.setAttribute('aria-valuemin',0)
- wheel.setAttribute('aria-valuemax',fields[active].max)
- hint()
- dirty=true
+function railValue(y,box,key){
+ return ceiling(key)*clamp((box.bottom-y)/box.height,0,1)
 }
-function resetWheel(){
- scrub=null;settling=false;Object.assign(goal,params)
- choose('delay')
-}
-function hint(){
- $('gesture').textContent={
-  delay:goal.delay===0?'Slide right to add time · Drag up for precision':'Slide sideways · Drag up for precision',
-  heading:'Mint acceleration · Amber propellant',
-  amount:'Slide vertically · Two fingers to pan',
-  combined:'Pull to aim · Two fingers to pan'
- }[mode]
-}
-function readout(){
- for(const b of choices){
-  const k=b.dataset.field
-  if(k==='combined')continue
-  const v=k==='delay'&&params[k]>0&&params[k]<.0005?'<0.001':params[k].toFixed(3)
-  b.firstElementChild.textContent=(k==='heading'&&v==='360.000'?'0.000':v)+fields[k].unit
+function rail(key){return $(key==='fraction'?'amount':key)}
+function instrumentAt(pt){
+ for(const key of ['delay','fraction']){
+  const box=rail(key).getBoundingClientRect()
+  if(pt.y<box.top-22||pt.y>box.bottom+22)continue
+  if(key==='delay'?pt.x<=box.right+24:pt.x>=box.left-22)return key
  }
- wheel.setAttribute('aria-valuenow',params[active].toFixed(3))
+ return 'heading'
 }
-for(const button of choices)button.onclick=()=>choose(button.dataset.field)
-// Perturb the chosen variable and measure screen displacement at matching
-// flight times. Comparing end points alone fails when one flight hits a body.
-function sensitivity(){
- const field=fields[active],eps=field.scale*.002
- const probe={...params}
- probe[active]+=params[active]+eps>field.max?-eps:eps
- const p={...player}
- sim.coastToBurn(p,probe.delay)
- if(p.end)return 1
- if(probe.amount<0||probe.amount>p.fuel)return 1
- sim.impulse(p,probe.heading,probe.amount)
- let travel=0
- for(let i=0;i<prediction.path.length&&!p.end;i++){
-  if(i%3===0){
-   const a=screen(p),b=screen(prediction.path[i])
-   travel=Math.max(travel,Math.hypot(a.x-b.x,a.y-b.y))
-  }
-  for(let j=0;j<4&&!p.end;j++)sim.advance(p)
+function beginRail(g){
+ g.box=rail(g.type).getBoundingClientRect()
+ const y=g.box.bottom-g.box.height*goal[g.type]/ceiling(g.type)
+ g.offset=Math.abs(g.first.y-y)<20?y-g.first.y:0
+}
+function moveRail(g,pt){
+ // A sideways excursion brings the same control into fine adjustment.
+ const reach=Math.abs(pt.x-g.first.x)
+ const gain=10**(-3*clamp((reach-15)/Math.min(W*.4,165),0,1))
+ if(g.fine||gain<1){
+  g.fine=true
+  target(g.type,goal[g.type]+(g.last.y-pt.y)*gain*ceiling(g.type)/g.box.height)
+ }else target(g.type,railValue(pt.y+g.offset,g.box,g.type))
+}
+function formatUnits(value){
+ return String(+value.toFixed(3))
+}
+function showGauge(id,fraction,text){
+ const bar=$(id)
+ bar.style.setProperty('--value',(100*fraction)+'%')
+ bar.querySelector('output').textContent=text
+}
+function updateInstruments(launch){
+ showGauge('reserve',launch.fuel/100,fuelUnits(launch.fuel))
+ if(!planning)return
+ showGauge('delay',params.delay/12,formatUnits(params.delay)+' s')
+ showGauge('amount',params.fraction,fuelUnits(params.amount))
+ $('angle').textContent=wrap(+params.heading.toFixed(3)).toFixed(3)+'°'
+ $('angle').setAttribute('aria-valuenow',params.heading)
+ $('delay').setAttribute('aria-valuenow',params.delay)
+ $('amount').setAttribute('aria-valuemax',fuelUnits(launch.fuel))
+ $('amount').setAttribute('aria-valuenow',fuelUnits(params.amount))
+ $('amount').setAttribute('aria-valuetext',fuelUnits(params.amount)+' fuel units')
+ const burn=goal.fraction>0
+ $('play').classList.toggle('burn',burn)
+ $('play').disabled=burn&&(!!launch.end||!launch.fuel)
+ $('play').ariaLabel=burn?'Fire planned burn':'Resume'
+ $('clear').hidden=!(burn||goal.delay||goal.heading)
+ $('undo').hidden=!checkpoint||!$('clear').hidden
+}
+for(const [id,key] of [['angle','heading'],['delay','delay'],['amount','fraction']]){
+ $(id).onkeydown=e=>{
+  if(!planning||!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+  e.preventDefault()
+  const step=(e.shiftKey ? .1 : .001)*(key==='fraction' ? .01 : 1)
+  if(e.key==='Home')target(key,0)
+  else if(e.key==='End')target(key,key==='heading'?359.999:ceiling(key))
+  else target(key,goal[key]+(['ArrowDown','ArrowLeft'].includes(e.key)?-step:step))
  }
- return clamp(.002*1.25/Math.max(.0001,travel),.0001,1)
 }
-// A fixed curve per drag makes backtracking independent of event rate.
-// Keep short corrections precise, then ramp up over a longer sweep.
-function waitDistance(pixels,rate){
- const d=Math.abs(pixels),ramp=clamp(d-30,0,80)
- const extra=ramp*ramp/160+Math.max(0,d-110)
- return Math.sign(pixels)*(rate*d+(fields.delay.scale-rate)*extra)
+// Equal distances on the clock represent equal speed ratios.
+function speedAt(power){
+ const n=clamp(power,-4,3)
+ return 2**(Math.abs(n-Math.round(n))<.055?Math.round(n):n)
 }
-wheel.onpointerdown=e=>{
- if(scrub)return
- wheel.setPointerCapture(e.pointerId)
- const gain=sensitivity()
- scrub={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,gain,sample:e.timeStamp,
-        startX:e.clientX,waitRate:clamp(fields.delay.scale*gain,.001,.004)}
+function setSpeed(power){
+ rate=speedAt(power)
+ const label=({0.0625:'¹⁄₁₆',0.125:'⅛',0.25:'¼',0.5:'½'})[rate]??Number(rate.toFixed(2))
+ $('clock').querySelector('span').textContent=label+'×'
+ $('rate').value=Math.log2(rate)
+ $('rate').setAttribute('aria-valuetext',label+' times')
 }
-wheel.onpointermove=e=>{
- const g=scrub
+$('rate').oninput=e=>setSpeed(Number(e.target.value))
+$('clock').onpointerdown=e=>{
+ if(clockDrag||e.button!==0)return
+ $('clock').setPointerCapture(e.pointerId)
+ clockDrag={id:e.pointerId,x:e.clientX,power:Math.log2(rate),moved:false}
+}
+$('clock').onpointermove=e=>{
+ const g=clockDrag
  if(!g||e.pointerId!==g.id)return
- const dx=e.clientX-g.x,ms=Math.max(8,e.timeStamp-g.time)
- const height=clamp((g.y-e.clientY-10)/Math.min(190,H*.32),0,1)
- const fine=10**(-3*height)
- if(active==='delay'){
-  const from=waitDistance(g.x-g.startX,g.waitRate)
-  const to=waitDistance(e.clientX-g.startX,g.waitRate)
-  const last=goal.delay
-  target('delay',last+(to-from)*fine)
-  // Discard overscroll. Reversing by one pixel must move off the stop.
-  if(goal.delay===0||goal.delay===fields.delay.max)g.startX=e.clientX
-  if(last===goal.delay){
-   g.x=e.clientX;g.time=e.timeStamp
-   $('gesture').textContent=last===0?'Slide right to add time':'Slide left to reduce time'
-   return
-  }
- }else{
-  if(e.timeStamp-g.sample>30){
-   const next=sensitivity()
-   g.gain=Math.min(next,g.gain*1.35)
-   g.sample=e.timeStamp
-  }
-  // A deliberate sweep can cross a highly sensitive region. Small
-  // movements retain the measured precision, even at high refresh rates.
-  const sweep=clamp((Math.abs(dx)/ms-.2)/.52,0,1)**2*(1-height)**3
-  const gain=fine*(g.gain+(1-g.gain)*sweep)
-  target(active,goal[active]+dx*fields[active].scale*gain)
- }
- tickOffset=(tickOffset+dx)%45
- $('ticks').style.backgroundPosition='calc(50% + '+tickOffset+'px) center'
- $('gesture').textContent=height>.02?'Fine control · 1/'+Math.round(1/fine)+' speed':'Drag upward for finer control'
- g.x=e.clientX;g.time=e.timeStamp
+ const dx=e.clientX-g.x
+ if(!g.moved&&Math.abs(dx)<6)return
+ if(!g.moved)closeMenus()
+ g.moved=true
+ setSpeed(g.power+dx/Math.min(W/9,55))
 }
-wheel.onlostpointercapture=wheel.onpointercancel=wheel.onpointerup=e=>{
- if(scrub?.id===e.pointerId){scrub=null;hint()}
+$('clock').onpointerup=e=>{
+ if(clockDrag?.id!==e.pointerId)return
+ if(!clockDrag.moved)toggleMenu('clock','speed')
+ clockDrag=null
 }
-wheel.onkeydown=e=>{
- if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
- e.preventDefault()
- target(active,goal[active]+(e.shiftKey ? .1 : .001)*(['ArrowLeft','ArrowDown'].includes(e.key)?-1:1))
+$('clock').onpointercancel=$('clock').onlostpointercapture=e=>{
+ if(clockDrag?.id===e.pointerId)clockDrag=null
 }
+$('clock').onclick=e=>{if(e.detail===0)toggleMenu('clock','speed')}

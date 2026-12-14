@@ -1,51 +1,45 @@
-// Run with node wheel.test.js. Simulate both sparse and coalesced pointer events.
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
-const source=fs.existsSync(__dirname+'/dist/index.html')?__dirname+'/dist':__dirname
 const vm=require('node:vm')
-function gesture(moves,{start=0,gain=.085}={}){
- const el={style:{},setAttribute(){},setPointerCapture(){}}
- const script=fs.readFileSync(source+'/wheel.js','utf8')
- const api=vm.runInNewContext(script+`
- sensitivity=()=>gain
- goal.delay=params.delay=start
- ;({wheel,goal})`,{gain,start,H:844,document:{querySelectorAll:()=>[]},$:()=>el,
-  clamp:(v,a,b)=>Math.max(a,Math.min(v,b))})
- let x=100,time=0
- const point=(dx,ms=16,up=0)=>({clientX:x+=dx,clientY:750-up,timeStamp:time+=ms,pointerId:1})
- api.wheel.onpointerdown(point(0))
- for(const m of moves)api.wheel.onpointermove(Array.isArray(m)?point(...m):point(m))
- api.wheel.onpointerup(point(0))
- return api.goal.delay
+const source=fs.existsSync(__dirname+'/dist/index.html')?__dirname+'/dist':__dirname
+const box={top:100,bottom:700,height:600}
+const elements={}
+function $(id){
+ return elements[id]??={style:{setProperty(){}},classList:{toggle(){}},setAttribute(){},querySelector(){return this},
+ getBoundingClientRect(){const left=id==='delay'?24:348;return {...box,left,right:left+3}}}
 }
-const slow=n=>Array(n).fill(1)
-const corrected=gesture([...slow(60),[-10,8]])
-assert.ok(corrected>0)
-assert.ok(Math.abs(corrected-gesture(slow(50)))<1e-10)
-assert.ok(Math.abs(gesture([120])-gesture(slow(120)))<1e-10)
-assert.ok(gesture([-80,1],{gain:.0001})>=.001)
-assert.ok(gesture([80,-1],{start:12})<12)
-assert.ok(gesture([[20,16,200]])<gesture([20])/900)
-assert.equal(gesture([0,[0,16,190]],{start:5.2}),5.2)
-console.log('Passed: backtracking, event batching, both stops, precision and vertical movement')
-
-// Switching instruments keeps the burn and remaps only the shared wheel.
-const choices=['delay','heading','amount','combined'].map(field=>({
- dataset:{field},setAttribute(){},firstElementChild:{}
-}))
-const planner=vm.runInNewContext(fs.readFileSync(source+'/wheel.js','utf8')+`
- ;({wheel,params,goal,choose,readout,mode:()=>mode,active:()=>active})`,{
- H:844,availableFuel:()=>100,player:{fuel:100},document:{querySelectorAll:()=>choices},
- $:()=>({setAttribute(){}}),clamp:(v,a,b)=>Math.max(a,Math.min(v,b))
+const api=vm.runInNewContext(fs.readFileSync(source+'/wheel.js','utf8')+
+ '\n;({goal,params,resetWheel,moveRail,beginRail,railValue,speedAt,approach,target,instrumentAt,updateInstruments})',{
+ $,clamp:(v,a,b)=>Math.max(a,Math.min(v,b)),W:390,planning:true,tool:'',checkpoint:null,
+ fuelUnits:x=>String(x)
 })
-const before=JSON.stringify(planner.goal)
-for(const button of choices){
- button.onclick();planner.readout()
- assert.equal(planner.mode(),button.dataset.field)
- assert.equal(JSON.stringify(planner.goal),before)
+const {goal,params,resetWheel,moveRail,beginRail,railValue,speedAt,approach,target,instrumentAt,updateInstruments}=api
+assert.equal(instrumentAt({x:25,y:250}),'delay')
+assert.equal(instrumentAt({x:355,y:250}),'fraction')
+assert.equal(instrumentAt({x:195,y:250}),'heading')
+for(const [type,max,x] of [['delay',12,24],['fraction',1,348]]){
+ assert.equal(railValue(0,box,type),max)
+ assert.equal(railValue(400,box,type),max/2)
+ assert.equal(railValue(770,box,type),0)
+ const g={type,first:{x,y:700},last:{x,y:700}}
+ beginRail(g)
+ function move(x,y){moveRail(g,{x,y});g.last={x,y}}
+ move(x,200);move(x,400)
+ assert.equal(goal[type],max/2)
+ move(195,400);move(195,300)
+ assert.ok(goal[type]>max/2&&goal[type]<max*.501)
+ move(195,400)
+ assert.ok(Math.abs(goal[type]-max/2)<1e-10)
 }
-assert.equal(planner.active(),'heading')
-planner.wheel.onkeydown({key:'ArrowRight',preventDefault(){}})
-assert.ok(Math.abs(planner.goal.heading-.001)<1e-8)
-assert.equal(planner.goal.amount,0)
-console.log('Passed: four mode selection, shared values, combined trim')
+target('heading',359)
+approach(.01)
+assert.ok(params.heading>359)
+resetWheel()
+assert.equal(goal.delay+goal.fraction+goal.heading,0)
+for(const [n,s] of [[-5,1/16],[-2,.25],[0,1],[2,4],[4,8]])assert.equal(speedAt(n),s)
+assert.ok(Math.abs(speedAt(.5)-Math.SQRT2)<1e-10)
+params.amount=2.5;params.fraction=.5
+updateInstruments({fuel:5})
+assert.equal($('reserve').textContent,'5')
+assert.equal($('amount').textContent,'2.5')
+console.log('Passed: vertical controls, fine adjustment, compass wrap, exponential clock and absolute fuel')
