@@ -6,15 +6,21 @@ let level,current,sim,bodies,mission,targetIndex,assistIndex
 let player,running=false,rate=1,planning=false,checkpoint=null
 let focus=-1,zoom=1,pan={x:0,y:0},view,targets=[],playerPoint,particles=[],ending=null
 let chain=0,lastTap=-Infinity,extended=false
+let pending=null
 let prediction,dirty=true,previous=performance.now(),carry=0,automatic=true
 let tool='',menuResume=false
 function fuelUnits(quantity){return formatUnits(quantity*current.player.fuelMass/100)}
 function preview(){
  let p={...player},coast=[]
- if(planning)sim.coastToBurn(p,params.delay,coast)
+ const delay=planning?params.delay:pending?.remaining??0
+ if(delay>0){
+  sim.coastToBurn(p,delay,coast)
+  if(!coast.length)coast.push({...player})
+ }
  const launch={...p}
  params.amount=planning?p.fuel*params.fraction:0
- if(planning&&!p.end&&params.amount<=p.fuel)sim.impulse(p,params.heading,params.amount)
+ const burn=planning?params:pending
+ if(!p.end&&burn?.amount)sim.impulse(p,burn.heading,Math.min(p.fuel,burn.amount))
  let captured=false,gateMeet=null
  const path=[],near=[]
  const seekingFuel=sim.pickups.length&&!launch.collected[0]
@@ -50,6 +56,15 @@ function setPlan(v){
  clearTimeout(costTimer)
  $('spent').style.opacity=0
  resetWheel()
+ if(v&&pending){
+  // Pausing during a coast reopens the scheduled maneuver for editing.
+  const atBurn={...player}
+  sim.coastToBurn(atBurn,pending.remaining)
+  Object.assign(goal,{delay:pending.remaining,heading:pending.heading,
+   fraction:atBurn.fuel?Math.min(1,pending.amount/atBurn.fuel):0})
+  Object.assign(params,goal)
+  pending=null
+ }
  fadeStart=Infinity
  syncDock()
  dirty=true
@@ -58,10 +73,12 @@ function home(){
  view=null;zoom=1;focus=-1;automatic=true;pan={x:0,y:0};showFrame();dirty=true
 }
 function reset(){
+ pending=null
  player=sim.start();checkpoint=null;extended=false;particles=[];ending=null;carry=0
  setPlan(false);home();setSpeed(0)
 }
 function restore(){
+ pending=null
  player=sim.restoreCheckpoint(checkpoint,player);particles=[];ending=null;carry=0
  setPlan(true);home()
 }
@@ -72,6 +89,8 @@ function update(){
  const {launch,last,near}=prediction
  const destination=bodies[targetIndex].name,helper=bodies[assistIndex]?.name
  updateInstruments(launch)
+ $('countdown').hidden=!pending
+ if(pending)$('countdown').textContent='Burn in '+pending.remaining.toFixed(2)+' s'
  if(planning){
   let msg
   if(launch.end)msg='Wait limit · '+(launch.t-player.t).toFixed(2)+' s'
@@ -126,7 +145,7 @@ function correct(pt,origin){
  if(planning||player.end||!player.fuel||!playerPoint)return
  const now=performance.now(),gap=now-lastTap
  chain=gap<460?chain+1:0
- if(!chain)checkpoint={...player}
+ if(!chain&&!pending)checkpoint={...player}
  lastTap=now
  const angle=Math.atan2(pt.y-origin.y,pt.x-origin.x)
  const fuel=sim.tapKick(player,angle*180/Math.PI-90,chain)
@@ -139,16 +158,41 @@ function correct(pt,origin){
  costTimer=setTimeout(()=>$('spent').style.opacity=0,1500)
  dirty=true
 }
+function firePending(){
+ const burn=pending
+ pending=null
+ // A course correction can spend some of the scheduled fuel.
+ if(player.end||!player.fuel)return
+ burst(player,(burn.heading+90)*Math.PI/180-rotation)
+ sim.impulse(player,burn.heading,Math.min(player.fuel,burn.amount))
+ dirty=true
+}
+function advanceFlight(seconds){
+ carry+=seconds
+ // Match the forecast's full steps and final fractional coast exactly.
+ // Keep any time left in this frame for the post-burn trajectory.
+ while(!player.end){
+  const step=pending?Math.min(dt,pending.remaining):dt
+  if(carry+1e-10<step)break
+  sim.advance(player,step)
+  carry=Math.max(0,carry-step)
+  dirty=true
+  if(pending){
+   pending.remaining-=step
+   if(pending.remaining<=1e-10)firePending()
+  }
+ }
+}
 $('play').onclick=()=>{
  if(running){setPlan(true);return}
  if(!planning||tool||player.end)return
  if(goal.fraction>0){
   Object.assign(params,goal);settling=false;dirty=true;update()
   if(prediction.launch.end||!params.amount)return
-  checkpoint={...player};extended=true;player={...prediction.launch}
-  particles=[];burst(player,(params.heading+90)*Math.PI/180-rotation)
-  sim.impulse(player,params.heading,params.amount)
+  checkpoint={...player};extended=true
+  pending={remaining:params.delay,heading:params.heading,amount:params.amount}
   carry=0
+  if(!pending.remaining)firePending()
  }
  setPlan(false);setPlay(true)
 }
@@ -228,6 +272,7 @@ $('restart').onclick=$('again').onclick=loadLevel
 $('nextLevel').onclick=()=>chooseLevel(level+1)
 addEventListener('hashchange',loadLevel)
 function finish(){
+ pending=null
  closeMenus();cancelGesture()
  setPlay(false)
  particles=[]
@@ -332,7 +377,7 @@ function visibility(t){
 function drawPath(path){
  const points=path.map(screen)
  if(!planning||fadeStart===Infinity){
-  line(points,mint+(planning?'cc':'78'),planning?1.6:1.1)
+  line(points,mint+(planning||pending?'cc':'78'),planning||pending?1.6:1.1)
   return
  }
  const start=Math.floor(fadeStart/.08)
@@ -352,11 +397,11 @@ function draw(){
  }
  if(dirty)update()
  camera()
- const {launch,coast,path,near,last}=prediction,t=launch.t,s=view.s
+ const {launch,coast,path,near,last}=prediction,t=player.t,s=view.s
  const scale=Math.max(W/sky.width,H/sky.height)
  ctx.drawImage(sky,(W-sky.width*scale)/2,(H-sky.height*scale)/2,sky.width*scale,sky.height*scale)
  targets=bodies.map(b=>{
-  const pt=screen({...sim.pos(b,t,launch),t,moving:launch.moving})
+  const pt=screen({...sim.pos(b,t,player),t,moving:player.moving})
   const min={star:12,gas:7,rings:6,rock:4}[b.skin]??4
   return {...pt,r:Math.max(min,s*b.size)}
  })
@@ -387,7 +432,7 @@ function draw(){
    dot(ctx,meet.x,meet.y,2.7,col);ctx.globalAlpha=1
   }
  }
- line([...coast,launch].map(screen),'#ffffff9a',1,[3,4])
+ if(coast.length)line([...coast,launch].map(screen),'#a9d8ffd9',1.55,[4,4])
  drawPath(path)
  if(!player.end&&last.end&&last.end!=='lost'){
   ctx.globalAlpha=visibility(last.t)
@@ -397,27 +442,31 @@ function draw(){
   world(bodies[i].skin,x,y,r,t,bodies[i])
   if(focus===i)circle(x,y,r+5,'#ffffffaa')
  })
- if(mission.gate)drawGate(t,s,launch)
- if(sim.pickups.length)drawFuel(launch,last,s)
+ if(mission.gate)drawGate(t,s,player)
+ if(sim.pickups.length)drawFuel(player,last,s)
  ctx.save()
  ctx.globalCompositeOperation='lighter'
- for(const p of particles){
-  const q=screen({...p,t,moving:launch.moving})
+ if(!planning)for(const p of particles){
+  const q=screen({...p,t,moving:player.moving})
   ctx.globalAlpha=p.life**1.5
   const color=p.life>.78?'#fff5cd':p.life>.54?'#ffbf6a':'#fa785e'
   glow(ctx,q.x,q.y,p.r*4.4,color+'30')
   dot(ctx,q.x,q.y,p.r*(.45+p.life*.55),color)
  }
  ctx.restore()
- const q=playerPoint=screen(launch),r=Math.max(5,sim.playerRadius*s)
- if(planning&&!tool)drawVector(q,r)
+ const q=playerPoint=screen(player),r=Math.max(5,sim.playerRadius*s)
+ if((planning||pending)&&!tool&&!player.end&&!launch.end){
+  const marker=screen(launch)
+  if(coast.length)circle(marker.x,marker.y,r+4,'#9bdaff',1.5)
+  drawVector(marker,r,planning?params:pending)
+ }
  if(ending)drawEnding(q,r,Math.max(0,ending.age-ending.delay))
  else if(!player.end){
   // Keep the focus halo visible at system zoom, but draw the contacting core to scale.
-  if(launch.approach)glow(ctx,q.x,q.y,r*2.6,'#68ffde55')
-  world('player',q.x,q.y,launch.approach?Math.max(1.5,sim.playerRadius*s):r,t)
+  if(player.approach)glow(ctx,q.x,q.y,r*2.6,'#68ffde55')
+  world('player',q.x,q.y,player.approach?Math.max(1.5,sim.playerRadius*s):r,t)
   circle(q.x,q.y,r+3,'#9bffda44')
-  ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*Math.max(0,launch.fuel-(planning?params.amount:0))/100-Math.PI/2);ctx.stroke()
+  ctx.strokeStyle=mint;ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(q.x,q.y,r+3,-Math.PI/2,TAU*player.fuel/100-Math.PI/2);ctx.stroke()
  }
  ctx.font='500 11px system-ui';ctx.textAlign='center';ctx.shadowColor='#020815';ctx.shadowBlur=5
  targets.forEach(({x,y,r},i)=>{
@@ -425,12 +474,12 @@ function draw(){
   if(bodies[i].skin==='star')dy=-r-12
   if(sim.pickups.length){
    // Keep the label clear of both the orbiting fuel and the player.
-   const orbit=sim.pickups.find(item=>item.host===bodies[i]&&!launch.collected[item.i])
+   const orbit=sim.pickups.find(item=>item.host===bodies[i]&&!player.collected[item.i])
    if(orbit)dy=Math.max(r+18,orbit.radius*s+18)
    if(bodies[i].skin!=='star'&&Math.abs(q.x-x)<32&&Math.abs(q.y-y-dy)<20)dy=-dy
   }
   if(i===targetIndex&&mission.gate){
-   const exit=screen(sim.gate(t,launch))
+   const exit=screen(sim.gate(t,player))
    if(Math.abs(x-exit.x)<27&&Math.abs(y+dy-exit.y)<15)dy=-r-15
   }
   if(!sim.pickups.length&&Math.hypot(q.x-x,q.y-y-dy)<27)dy=dy<0?r+18:-r-12
@@ -591,11 +640,8 @@ function loop(now){
  const elapsed=Math.min(.1,(now-previous)/1000);previous=now
  approach(elapsed)
  if(running){
-  carry+=elapsed*rate
   const lastPickup=player.lastPickup
-  while(carry>=dt&&!player.end){
-   sim.advance(player);carry-=dt;dirty=true
-  }
+  advanceFlight(elapsed*rate)
   if(player.lastPickup!==lastPickup){
    $('spent').textContent='+'+fuelUnits(player.lastPickup.amount)
    $('spent').style.color='#ffe297'

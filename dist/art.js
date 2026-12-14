@@ -196,9 +196,9 @@ function drawEnding(q,r,time){
 // zoom never changes the number of pixels available for a gesture.
 function dialRadius(){return Math.max(42,Math.min(mapArea.w/2-72,mapArea.h/2-30))}
 function bearing(pt){return Math.atan2(pt.x-mapArea.x,mapArea.y-pt.y)*180/Math.PI}
-function drawVector(q,r){
- if(!params.amount)return
- const angle=params.heading*Math.PI/180,x=Math.sin(angle),y=-Math.cos(angle)
+function drawVector(q,r,burn){
+ if(!burn.amount)return
+ const angle=burn.heading*Math.PI/180,x=Math.sin(angle),y=-Math.cos(angle)
  dot(ctx,q.x+x*(r+10),q.y+y*(r+10),2.5,mint)
  dot(ctx,q.x-x*(r+6),q.y-y*(r+6),2.5,amber)
 }
@@ -241,8 +241,8 @@ function drawInstrument(){
 function drawEscape(s){
  const {x,y}=targets[targetIndex],r=mission.escape.radius*s
  circle(x,y,r,'#c7aeff70',1,[4,7])
- const status=sim.escapeStatus(prediction.launch)
- if(prediction.launch.assist&&status.outward&&status.margin>=0)circle(x,y,r,mint+'66',1.5)
+ const status=sim.escapeStatus(player)
+ if(player.assist&&status.outward&&status.margin>=0)circle(x,y,r,mint+'66',1.5)
 }
 function drawFuel(launch,last,s){
  const gold='#ffda78'

@@ -10,7 +10,7 @@ function $(id){
 }
 const api=vm.runInNewContext(fs.readFileSync(source+'/wheel.js','utf8')+
  '\n;({goal,params,resetWheel,moveRail,beginRail,railValue,speedAt,approach,target,instrumentAt,updateInstruments})',{
- $,clamp:(v,a,b)=>Math.max(a,Math.min(v,b)),W:390,planning:true,tool:'',checkpoint:null,
+ $,clamp:(v,a,b)=>Math.max(a,Math.min(v,b)),W:390,player:{fuel:5},planning:true,tool:'',checkpoint:null,
  fuelUnits:x=>String(x)
 })
 const {goal,params,resetWheel,moveRail,beginRail,railValue,speedAt,approach,target,instrumentAt,updateInstruments}=api

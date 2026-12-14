@@ -35,7 +35,7 @@ Omit a source to ignore it completely. Strength defaults to 1, range to unlimite
 
 ## Player
 
-Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The yellow gauge measures fuel in mass units up to `fuelMass`. In planning, its value includes pickups collected during the delay. The blue slider spans that available supply and displays the burn in mass units. A burn uses the rocket equation. The player can start with the same four coordinates as a free body or with `start: {around:'planet', radius:20, phase:0, direction:-1}`. This initializes a circular velocity relative to the parent using the player's gravity link. Other active sources can perturb it immediately.
+Set `radius`, `dryMass`, `fuelMass`, `exhaustSpeed`, `gravity` and `start`. The yellow gauge measures fuel in mass units up to `fuelMass`. The yellow gauge stays at the live value during planning. The blue slider spans the supply predicted at ignition, including pickups collected during the wait, and displays the burn in mass units. A burn uses the rocket equation. The player can start with the same four coordinates as a free body or with `start: {around:'planet', radius:20, phase:0, direction:-1}`. This initializes a circular velocity relative to the parent using the player's gravity link. Other active sources can perturb it immediately.
 
 ## Fuel pickups
 
@@ -55,4 +55,4 @@ These are the available objective types. Add new mechanics to the shared simulat
 
 ## Verification
 
-Run `node physics.test.js` and `node wheel.test.js` from the game workspace. Run `node bundle.js` to regenerate the offline HTML. The browser version loads the source files directly.
+Run `node physics.test.js`, `node wheel.test.js` and `node burn.test.js` from the game workspace. Run `node bundle.js` to regenerate the offline HTML. The browser version loads the source files directly.

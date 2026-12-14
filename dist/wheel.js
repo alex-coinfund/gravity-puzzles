@@ -62,7 +62,7 @@ function showGauge(id,fraction,text){
  bar.querySelector('output').textContent=text
 }
 function updateInstruments(launch){
- showGauge('reserve',launch.fuel/100,fuelUnits(launch.fuel))
+ showGauge('reserve',player.fuel/100,fuelUnits(player.fuel))
  if(!planning)return
  showGauge('delay',params.delay/12,formatUnits(params.delay)+' s')
  showGauge('amount',params.fraction,fuelUnits(params.amount))
