@@ -75,6 +75,28 @@ assert.ok(!pending&&particles.length)
 setup(0)
 plan(4.9,10,.38);reset()
 assert.ok(!pending&&!particles.length)
+// A fast unaccelerated coast is faint blue. A change of direction at
+// constant speed is acceleration. Camera changes never affect the tint.
+const straight=[0,1,2].map(t=>({t,vx:100,vy:0}))
+const turning=[{t:0,vx:100,vy:0},{t:1,vx:0,vy:100},{t:2,vx:-100,vy:0}]
+shadePath(straight);shadePath(turning)
+const cold=straight[1].tint,hot=turning[1].tint
+assert.ok(cold[2]>cold[0]&&hot[0]>hot[2]&&hot[1]>hot[2]&&hot[3]>cold[3])
+const ramp=[0,0,0,0,20,40,60,80].map((vx,t)=>({t,vx,vy:0}))
+shadePath(ramp)
+for(let i=1;i<ramp.length;i++){
+ const delta=ramp[i].tint[0]-ramp[i-1].tint[0]
+ assert.ok(delta>=0&&delta<80)
+}
+setup(0)
+Object.assign(params,{delay:4.9,heading:10,fraction:0})
+const before=preview()
+params.fraction=.38
+const after=preview()
+assert.deepEqual(before.coast,after.coast)
+assert.ok(after.path.every(p=>p.tint.every(Number.isFinite)))
+focus=2;zoom=8
+assert.deepEqual(preview().path.map(p=>p.tint),after.path.map(p=>p.tint))
 // Mouse drags must never trigger the short correction on release.
 setup(0)
 setPlan(false);setPlay(true)

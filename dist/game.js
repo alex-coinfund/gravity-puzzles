@@ -42,6 +42,11 @@ function preview(){
   if(p.end||i===horizon)break
   sim.advance(p)
  }
+ if(coast.length){
+  coast.push({...launch})
+  shadePath(coast)
+ }
+ shadePath(path)
  return {launch,coast,path,near,last:p,planning,captured,gateMeet}
 }
 function setPlay(v){
@@ -374,20 +379,72 @@ function visibility(t){
  const recovery=clamp((performance.now()-fadeAt)/240,0,1)
  return 1-clamp((t-prediction.launch.t-fadeStart)/1.6,0,1)*(1-recovery)
 }
-function drawPath(path){
+// Fixed scale across all forecasts: a close encounter farther down the
+// path must not recolor the rest of the orbit as the player aims.
+function accelerationTint(a){
+ const t=a/(a+6)
+ const warmth=t*t*(3-2*t)
+ const r=Math.round(103+152*warmth)
+ const g=Math.round(165+72*(1-(1-t)**3))
+ const b=Math.round(255-164*warmth)
+ return [r,g,b,.36+.64*(1-(1-t)**2)]
+}
+function shadePath(path){
+ // World velocities keep the colors independent of camera zoom and focus.
+ // Smooth neighboring magnitudes, keeping each side of an impulse separate.
+ const values=[]
+ for(let i=1;i<path.length;i++){
+  const a=path[i-1],b=path[i],seconds=b.t-a.t
+  values.push(seconds>1e-9?Math.hypot(b.vx-a.vx,b.vy-a.vy)/seconds:0)
+ }
+ if(!values.length)return
+ const sample=i=>values[clamp(i,0,values.length-1)]
+ for(let i=0;i<path.length;i++){
+  const a=(sample(i-3)+3*sample(i-2)+5*sample(i-1)+5*sample(i)+3*sample(i+1)+sample(i+2))/18
+  path[i].tint=accelerationTint(a)
+ }
+}
+function drawPath(path,dashed=false){
+ if(path.length<2)return
  const points=path.map(screen)
- if(!planning||fadeStart===Infinity){
-  line(points,mint+(planning||pending?'cc':'78'),planning||pending?1.6:1.1)
-  return
+ const width=planning||pending?1.7:1.35
+ ctx.save()
+ ctx.lineJoin='round'
+ ctx.lineWidth=width
+ if(dashed)ctx.setLineDash([4,4])
+ let length=0
+ // Short gradients follow the bend of the path. Share the color at each
+ // join and carry the dash phase through the entire pre-burn coast.
+ for(let i=0;i<path.length-1;){
+  const first=points[i]
+  let j=i+1
+  const dx=points[j].x-first.x,dy=points[j].y-first.y
+  while(j+1<path.length&&j-i<12){
+   const x=points[j+1].x-points[j].x,y=points[j+1].y-points[j].y
+   if(dx*x+dy*y<=Math.abs(dx*y-dy*x))break
+   j++
+  }
+  const last=points[j]
+  const gradient=ctx.createLinearGradient(first.x,first.y,last.x,last.y)
+  ctx.beginPath()
+  ctx.moveTo(first.x,first.y)
+  if(dashed)ctx.lineDashOffset=-length
+  for(let k=i;k<=j;k++){
+   if(k===i||k===j||(k-i)%3===0){
+    const [r,g,b,a]=path[k].tint
+    gradient.addColorStop((k-i)/(j-i),'rgba('+r+','+g+','+b+','+a*visibility(path[k].t)+')')
+   }
+   if(k>i){
+    const pt=points[k]
+    ctx.lineTo(pt.x,pt.y)
+    if(dashed)length+=Math.hypot(pt.x-points[k-1].x,pt.y-points[k-1].y)
+   }
+  }
+  ctx.strokeStyle=gradient
+  ctx.stroke()
+  i=j
  }
- const start=Math.floor(fadeStart/.08)
- if(start>0)line(points.slice(0,start+1),mint+'cc',1.6)
- for(let i=start;i<points.length-1;i+=2){
-  ctx.globalAlpha=visibility(path[i+1].t)
-  if(ctx.globalAlpha<.01)break
-  line(points.slice(i,i+3),mint+'cc',1.6)
- }
- ctx.globalAlpha=1
+ ctx.restore()
 }
 function draw(){
  if(tool==='menu'){
@@ -432,7 +489,7 @@ function draw(){
    dot(ctx,meet.x,meet.y,2.7,col);ctx.globalAlpha=1
   }
  }
- if(coast.length)line([...coast,launch].map(screen),'#a9d8ffd9',1.55,[4,4])
+ drawPath(coast,true)
  drawPath(path)
  if(!player.end&&last.end&&last.end!=='lost'){
   ctx.globalAlpha=visibility(last.t)
