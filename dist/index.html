@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<canvas aria-label="Orbital map. Pan or zoom with two fingers. Tap to eject mass toward your finger in flight. Choose a reference frame with the buttons below."></canvas>
+<canvas aria-label="Orbital map. Drag to pan and scroll to zoom, or use two fingers. Tap to eject mass toward your finger in flight. Choose a reference frame with the buttons below."></canvas>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="resetIcon" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
 <symbol id="focusIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
@@ -21,10 +21,10 @@
 </defs></svg>
 <div id="hud">
 <header>
-<button id="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3Z"/></svg></button>
+<button id="home" title="Level list" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3Z"/></svg></button>
 <span id="countdown" hidden></span>
 <div id="readout"><strong id="angle" role="slider" tabindex="0" aria-label="Acceleration heading" aria-valuemin="0" aria-valuemax="360"></strong><div id="forecast"></div></div>
-<button id="restart" aria-label="Restart level"><svg><use href="#resetIcon"/></svg></button>
+<button id="restart" title="Restart level" aria-label="Restart level"><svg><use href="#resetIcon"/></svg></button>
 </header>
 <div id="rails">
 <div id="delay" class="rail" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Delay in seconds" aria-valuemin="0" aria-valuemax="12"><b>Wait</b><i></i><output></output></div>
@@ -34,13 +34,13 @@
 </div>
 <main>
 <div class="left">
-<button id="play" aria-label="Pause and plan a burn"><svg><use href="#pauseIcon"/></svg></button>
-<button id="undo" aria-label="Undo last burn" hidden><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
-<button id="clear" aria-label="Clear planned burn" hidden><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+<button id="play" title="Pause, resume or fire · Space" aria-label="Pause and plan a burn"><svg><use href="#pauseIcon"/></svg></button>
+<button id="undo" title="Undo last burn" aria-label="Undo last burn" hidden><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 0 12"/></svg></button>
+<button id="clear" title="Clear burn · Esc" aria-label="Clear planned burn" hidden><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </div>
-<button id="clock" aria-label="Simulation speed" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span></span></button>
+<button id="clock" title="Drag to adjust speed or use [ and ]" aria-label="Simulation speed" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span></span></button>
 <div id="speed" class="popover" hidden><input id="rate" type="range" min="-4" max="3" step=".01" aria-label="Simulation rate"><div><span>¹⁄₁₆×</span><span>1×</span><span>8×</span></div></div>
-<button id="focus" aria-label="Reference frame" aria-expanded="false"><svg><use href="#focusIcon"/></svg><span>System</span></button>
+<button id="focus" title="Reference frame · 0 for system, 1–3 for planets" aria-label="Reference frame" aria-expanded="false"><svg><use href="#focusIcon"/></svg><span>System</span></button>
 <div class="frames popover" id="frames" role="group" aria-label="Reference frame" hidden><button id="frame">System</button></div>
 <div id="actions" hidden><button id="retry">Retry burn</button><button id="nextLevel">Next level</button><button id="again">Replay</button></div>
 </main>
@@ -53,6 +53,12 @@
 <button id="resume">Return to game</button>
 </div>
 </section>
-<button id="brief" hidden><span class="card"><span class="caption" id="number"></span><strong id="title"></strong><span id="objective"></span><span class="start">Tap to begin</span></span></button>
+<button id="brief" hidden><span class="card"><span class="caption" id="number"></span><strong id="title"></strong><span id="objective"></span><span class="start touch">Tap to begin</span>
+<span class="desktop">
+<span class="keys"><span><kbd>Space</kbd> Pause / burn</span><span><kbd>Scroll</kbd> Zoom</span>
+<span><kbd>Drag</kbd> Pan in flight</span><span><kbd>Click</kbd> Correct course</span>
+<span><kbd>← →</kbd> Aim</span><span><kbd>↑ ↓</kbd> Fuel</span>
+<span><kbd>Q E</kbd> Delay</span><span><kbd>Shift</kbd> Fine steps</span></span>
+<span class="start">Click or press Space to begin</span></span></span></button>
 <script src="physics.js"></script><script src="levels.js"></script><script src="art.js"></script><script src="game.js"></script><script src="wheel.js"></script>
 </body></html>

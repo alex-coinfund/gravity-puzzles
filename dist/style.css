@@ -80,3 +80,22 @@ nav img{width:34px;height:34px;filter:drop-shadow(0 0 8px #80abff44)}
 @media(max-width:355px){#focus,#clock{padding:0 7px;font-size:12px}#play{width:44px;height:44px}#forecast{font-size:11px}}
 
 #countdown{position:absolute;left:50%;transform:translateX(-50%);color:#abddff;font-size:13px;text-shadow:0 1px 5px #030816;white-space:nowrap}
+.desktop{display:none}
+@media (hover:hover) and (pointer:fine), (min-width:960px) and (pointer:none){
+ :root{--left:22px;--right:22px;--bottom:20px;--top:16px}
+ .desktop{display:block}
+ .touch{display:none}
+ .card{width:min(100%,450px)}
+ .keys{border-top:1px solid var(--line);margin-top:20px;padding-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:12px 10px;text-align:left;color:#c5d5e6;font-size:13px}
+ kbd{display:inline-block;min-width:50px;text-align:center;padding:3px 6px;margin-right:5px;font:12px system-ui;border-radius:6px;border:1px solid var(--line);background:#102336;color:var(--mint)}
+ nav button:hover,.frames button:hover,header button:hover,main button:hover{background:#96c4ed21}
+ #play:hover{box-shadow:0 0 24px #65ffe166}
+ .rail b,.rail output,#spent,#forecast{font-size:13px}
+ #amount{right:47px}
+ #reserve{right:12px}
+ #delay{left:20px}
+ #angle{font-size:17px}
+ #brief{cursor:pointer}
+ :focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+}
+@media (max-height:520px),(max-width:420px){.keys{display:none}}

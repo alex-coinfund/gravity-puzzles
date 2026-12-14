@@ -3,10 +3,10 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
 const root=fs.existsSync(__dirname+'/dist/index.html')?__dirname+'/dist':__dirname
-const ui={}
+const ui={},listeners={}
 function element(id){
  return ui[id]??={style:{setProperty(){}},classList:{toggle(){},remove(){}},
-  setAttribute(){},querySelector(){return this}}
+  click(){this.onclick()},setAttribute(){},querySelector(){return this}}
 }
 const code=['levels','physics','game','wheel'].map(name=>fs.readFileSync(root+'/'+name+'.js','utf8')).join('\n')
 vm.runInNewContext(code+`
@@ -75,6 +75,35 @@ assert.ok(!pending&&particles.length)
 setup(0)
 plan(4.9,10,.38);reset()
 assert.ok(!pending&&!particles.length)
-`,{assert,document:{getElementById:element,addEventListener(){}},canvas:{},ctx:{setTransform(){}},
- innerWidth:390,innerHeight:844,devicePixelRatio:1,performance,clearTimeout,addEventListener(){}})
+// Mouse drags must never trigger the short correction on release.
+setup(0)
+setPlan(false);setPlay(true)
+mapArea={x:640,y:400,w:1280,h:650};playerPoint={x:600,y:350}
+view={x:640,y:400,cx:640,cy:400,s:1}
+draw=()=>{}
+function mouse(x,y){
+ return {pointerType:'mouse',pointerId:1,button:0,clientX:x,clientY:y,timeStamp:1,preventDefault(){}}
+}
+canvas.onpointerdown(mouse(80,200))
+canvas.onpointermove(mouse(110,220))
+canvas.onpointerup({...mouse(110,220),type:'pointerup'})
+assert.equal(player.fuel,100)
+assert.equal(pan.x,30)
+assert.equal(pan.y,20)
+canvas.onpointerdown(mouse(80,200))
+canvas.onpointerup({...mouse(80,200),type:'pointerup'})
+assert.equal(player.fuel,99.9)
+function press(key,shiftKey=false){listeners.keydown({key,shiftKey,preventDefault(){}})}
+press(' ')
+assert.ok(planning)
+press('e');press('ArrowRight',true);press('ArrowUp')
+assert.equal(goal.delay,.1)
+assert.ok(Math.abs(goal.heading-.01)<1e-10)
+assert.equal(goal.fraction,.01)
+press(']')
+assert.equal(rate,2)
+press(' ')
+assert.ok(running&&pending)
+`,{assert,listeners,document:{getElementById:element,addEventListener(name,fn){listeners[name]=fn}},canvas:{style:{},setPointerCapture(){}},ctx:{setTransform(){}},
+ innerWidth:390,innerHeight:844,devicePixelRatio:1,performance,clearTimeout,setTimeout(){},addEventListener(){}})
 console.log('Passed: delayed burns, fractional ticks, preview agreement, pause, pickups, cancel, immediate ignition and reset')

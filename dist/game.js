@@ -551,13 +551,36 @@ function showFrame(){
  $('focus').querySelector('span').textContent=focus<0?'System':bodies[focus].name
  frames.forEach(({button,index})=>button.setAttribute('aria-pressed',String(index===focus)))
 }
-canvas.onwheel=e=>{e.preventDefault();if(tool)return;magnify(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)}
+canvas.onwheel=e=>{
+ if(tool||player.end)return
+ e.preventDefault()
+ const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?H:1)
+ magnify(Math.exp(-pixels*(e.ctrlKey ? .008 : .0015)),e.clientX,e.clientY)
+}
+function panBy(dx,dy){
+ manual()
+ pan.x+=dx;pan.y+=dy
+ draw()
+}
+function mouseAction(pt,forcePan){
+ if(forcePan)return 'pan'
+ if(!planning)return 'flight'
+ const type=instrumentAt(pt)
+ return type==='heading'&&dist(pt,mapArea)>dialRadius()+22?'pan':type
+}
+function cursorAt(e){
+ const action=tool||player.end?'':mouseAction({x:e.clientX,y:e.clientY},e.shiftKey)
+ canvas.style.cursor=action==='pan'?'grab':action==='flight'||action==='heading'?'crosshair':
+  action?'ns-resize':''
+}
+
 const tapLimit=450
 const pointers=new Map()
 canvas.oncontextmenu=e=>e.preventDefault()
 function cancelGesture(){
  pointers.clear()
  drag=null;clockDrag=null
+ if(canvas.style)canvas.style.cursor=''
 }
 let drag
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -566,7 +589,10 @@ function pair(){
  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,dist(a,b))}
 }
 canvas.onpointerdown=e=>{
- if(tool||player.end||e.button!==0)return
+ const mouse=e.pointerType==='mouse'
+ if(tool||player.end||(!mouse&&e.button!==0))return
+ if(mouse&&![0,1,2].includes(e.button))return
+ if(mouse)e.preventDefault()
  canvas.setPointerCapture(e.pointerId)
  const pt={x:e.clientX,y:e.clientY}
  pointers.set(e.pointerId,pt)
@@ -582,15 +608,19 @@ canvas.onpointerdown=e=>{
  if(pointers.size===1){
   const dismiss=!$('frames').hidden||!$('speed').hidden
   closeMenus()
-  const type=dismiss?'dismiss':planning?instrumentAt(pt):'flight'
-  drag={type,first:pt,last:pt,moved:false,threshold:type==='flight'?12:3,origin:{...playerPoint},start:e.timeStamp,
+  const type=dismiss?'dismiss':mouse?mouseAction(pt,e.shiftKey||e.button!==0):planning?instrumentAt(pt):'flight'
+  if(type==='pan')canvas.style.cursor='grabbing'
+  drag={type,first:pt,last:pt,moved:false,threshold:type==='flight'&&!mouse?12:3,origin:{...playerPoint},start:e.timeStamp,
    before:planning?{...goal}:null}
   if(type==='heading')drag.onDial=dist(pt,mapArea)>dialRadius()*.54
   if(type==='delay'||type==='fraction')beginRail(drag)
  }
 }
 canvas.onpointermove=e=>{
- if(!pointers.has(e.pointerId)||!drag)return
+ if(!pointers.has(e.pointerId)||!drag){
+  if(e.pointerType==='mouse')cursorAt(e)
+  return
+ }
  const pt={x:e.clientX,y:e.clientY},last=drag.last
  pointers.set(e.pointerId,pt)
  if(drag.type==='pinch'){
@@ -604,6 +634,11 @@ canvas.onpointermove=e=>{
  const d=dist(pt,drag.first)
  if(!drag.moved&&d<drag.threshold)return
  drag.moved=true
+ if(drag.type==='flight'&&e.pointerType==='mouse')drag.type='pan'
+ if(drag.type==='pan'){
+  canvas.style.cursor='grabbing'
+  panBy(pt.x-last.x,pt.y-last.y);drag.last=pt;return
+ }
  if(drag.type==='flight'||drag.type==='dismiss')return
  if(drag.type==='heading'){
   if(drag.onDial){
@@ -620,6 +655,7 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=canvas.onpointercancel=e=>{
  if(!pointers.delete(e.pointerId)||!drag)return
  const g=drag
+ if(e.pointerType==='mouse')cursorAt(e)
  if(g.type==='pinch'){
   if(pointers.size===2)g.last=pair()
   if(!pointers.size)drag=null
@@ -635,6 +671,53 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
  }else if(g.type==='flight'&&dist(g.first,g.origin)>2)correct(g.first,g.origin)
 }
 canvas.onlostpointercapture=e=>{if(pointers.has(e.pointerId))cancelGesture()}
+// Native controls keep their normal Tab and Enter behavior. Space is the
+// flight toggle even when a mouse click has left focus on a HUD button.
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.metaKey||e.altKey||e.ctrlKey)return
+ const key=e.key.toLowerCase()
+ if(tool==='menu'){
+  if(!e.repeat&&/^[1-9]$/.test(key)&&levels[Number(key)-1])chooseLevel(Number(key))
+  if(key==='escape'&&!$('resume').hidden)$('resume').click()
+  return
+ }
+ if(tool==='brief'){
+  if(key===' '||key==='enter'){
+   e.preventDefault()
+   if(!e.repeat)$('brief').click()
+  }else if(key==='escape')openHome()
+  return
+ }
+ if(player.end)return
+ if(key==='escape'){
+  if(e.repeat)return
+  if(!$('frames').hidden||!$('speed').hidden)closeMenus()
+  else if(planning&&!$('clear').hidden)$('clear').click()
+  else openHome()
+  return
+ }
+ if(e.target===$('rate')&&key.startsWith('arrow'))return
+ if(key===' '){
+  e.preventDefault()
+  if(!e.repeat)$('play').click()
+  return
+ }
+ if(drag||clockDrag)return
+ if(/^[0-9]$/.test(key)&&frames[Number(key)]){
+  if(!e.repeat)frames[Number(key)].button.click()
+ }else if(['+','=','-'].includes(key)){
+  if(view)magnify(key==='-'?1/1.16:1.16)
+ }else if(key==='['||key===']'){
+  setSpeed(Math.log2(rate)+(key==='['?-1:1))
+ }else if(planning&&['arrowleft','arrowright','arrowdown','arrowup','q','e'].includes(key)){
+  const sign=['arrowleft','arrowdown','q'].includes(key)?-1:1
+  const fine=e.shiftKey
+  if(key==='q'||key==='e')target('delay',goal.delay+sign*(fine ? .001 : .1))
+  else if(key==='arrowleft'||key==='arrowright')target('heading',goal.heading+sign*(fine ? .01 : 1))
+  else target('fraction',goal.fraction+sign*(fine ? .0001 : .01))
+ }else return
+ e.preventDefault()
+})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelGesture();if(running)setPlan(true)}})
 function loop(now){
  const elapsed=Math.min(.1,(now-previous)/1000);previous=now
